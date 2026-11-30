@@ -1,0 +1,6 @@
+{
+  "name": "KN Smart Coaching OS",
+  "description": "Hệ điều hành huấn luyện cá nhân chuẩn NASM OPT & ACSM — thiết kế giáo án phân kỳ, nhật ký tập luyện thông minh, dinh dưỡng linh hoạt và theo dõi chỉ số phục hồi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
