@@ -1194,6 +1194,69 @@
         ];
       }
 
+      const BODY_MEASUREMENT_SPECS = [
+        { id: 'weight', label: 'Cân nặng', short: 'Cân nặng', unit: 'kg', group: 'basic', placeholder: '74.5' },
+        { id: 'bodyFat', label: 'Tỷ lệ mỡ cơ thể', short: '% Mỡ', unit: '%', group: 'basic', placeholder: '16.5' },
+        { id: 'neck', label: 'Vòng cổ', short: 'Cổ', unit: 'cm', group: 'upper', placeholder: '37.5' },
+        { id: 'chest', label: 'Vòng ngực', short: 'Ngực', unit: 'cm', group: 'upper', placeholder: '100.0' },
+        { id: 'arm', label: 'Vòng bắp tay', short: 'Bắp tay', unit: 'cm', group: 'upper', placeholder: '35.5' },
+        { id: 'waist', label: 'Vòng eo (nhỏ nhất)', short: 'Vòng eo', unit: 'cm', group: 'core', placeholder: '82.0' },
+        { id: 'abUpper', label: 'Bụng trên rốn', short: 'Bụng trên', unit: 'cm', group: 'core', placeholder: '83.5' },
+        { id: 'abMid', label: 'Bụng ngang rốn', short: 'Bụng ngang', unit: 'cm', group: 'core', placeholder: '85.0' },
+        { id: 'abLower', label: 'Bụng dưới rốn', short: 'Bụng dưới', unit: 'cm', group: 'core', placeholder: '87.0' },
+        { id: 'hip', label: 'Vòng 3 (Mông / Hông)', short: 'Vòng 3', unit: 'cm', group: 'lower', placeholder: '96.5' },
+        { id: 'thigh', label: 'Vòng bắp đùi', short: 'Bắp đùi', unit: 'cm', group: 'lower', placeholder: '57.5' },
+        { id: 'calf', label: 'Vòng bắp chân', short: 'Bắp chân', unit: 'cm', group: 'lower', placeholder: '37.0' },
+      ];
+
+      const REPORT_BODY_METRIC_PRESETS = [
+        { id: 'fatloss', label: 'Giảm mỡ bụng', keys: ['weight', 'bodyFat', 'waist', 'abUpper', 'abMid', 'abLower'] },
+        { id: 'upper', label: 'Tăng cơ thân trên', keys: ['weight', 'neck', 'chest', 'arm', 'waist'] },
+        { id: 'lower', label: 'Vòng 3 & Đùi', keys: ['weight', 'waist', 'hip', 'thigh', 'calf'] },
+        { id: 'all', label: 'Đầy đủ 12 chỉ số', keys: BODY_MEASUREMENT_SPECS.map((s) => s.id) },
+      ];
+
+      function getClientReportBodyMetrics(client) {
+        if (Array.isArray(client.reportBodyMetrics) && client.reportBodyMetrics.length > 0) {
+          return client.reportBodyMetrics;
+        }
+        if (client.goal === 'hypertrophy' || client.goal === 'muscle') {
+          return ['weight', 'neck', 'chest', 'arm', 'waist', 'hip', 'thigh'];
+        }
+        return ['weight', 'bodyFat', 'waist', 'abUpper', 'abMid', 'abLower', 'hip'];
+      }
+
+      function getBodyMeasurementComparison(client, selectedKeys) {
+        const a = ensureClientAssessment(client);
+        const sorted = [...(a.measurements || [])].sort((x, y) => String(x.date).localeCompare(String(y.date)));
+        const first = sorted[0] || null;
+        const latest = sorted[sorted.length - 1] || null;
+        const keys = Array.isArray(selectedKeys) ? selectedKeys : getClientReportBodyMetrics(client);
+        const rows = [];
+        keys.forEach((key) => {
+          const spec = BODY_MEASUREMENT_SPECS.find((s) => s.id === key);
+          if (!spec) return;
+          // Tìm giá trị đầu tiên và mới nhất không null của chỉ số này
+          const validRecords = sorted.filter((m) => m[key] !== null && m[key] !== undefined && m[key] !== '' && Number.isFinite(Number(m[key])));
+          if (!validRecords.length) return;
+          const startVal = Number(validRecords[0][key]);
+          const latestVal = Number(validRecords[validRecords.length - 1][key]);
+          const delta = validRecords.length >= 2 ? Number((latestVal - startVal).toFixed(1)) : null;
+          rows.push({
+            id: spec.id,
+            label: spec.label,
+            short: spec.short,
+            unit: spec.unit,
+            startVal,
+            latestVal,
+            delta,
+            startDate: validRecords[0].date,
+            latestDate: validRecords[validRecords.length - 1].date,
+          });
+        });
+        return { first, latest, count: sorted.length, rows };
+      }
+
       function buildDefaultAssessment(clientId) {
         if (clientId === 'client-1') {
           return {
@@ -1201,10 +1264,10 @@
             injuryNotes: 'Từng căng cơ lưng dưới nhẹ khi ngồi văn phòng lâu, không có thoát vị cấp. Ưu tiên gồng Core (Bracing) trước khi tải nặng.',
             ohsaFlags: ['lowBackArch', 'armsFallForward'],
             measurements: [
-              { id: 'bm-q1', date: getPastDateISO(42), weight: 76.8, bodyFat: 18.6, waist: 86.5, hip: 97.0, chest: 99.0, arm: 34.5, thigh: 56.5 },
-              { id: 'bm-q2', date: getPastDateISO(28), weight: 76.0, bodyFat: 17.8, waist: 85.0, hip: 96.8, chest: 99.5, arm: 35.0, thigh: 57.0 },
-              { id: 'bm-q3', date: getPastDateISO(14), weight: 75.2, bodyFat: 17.0, waist: 83.8, hip: 96.5, chest: 100.2, arm: 35.4, thigh: 57.5 },
-              { id: 'bm-q4', date: getPastDateISO(1), weight: 74.5, bodyFat: 16.4, waist: 82.5, hip: 96.2, chest: 101.0, arm: 35.8, thigh: 58.0 },
+              { id: 'bm-q1', date: getPastDateISO(42), weight: 76.8, bodyFat: 18.6, neck: 38.2, chest: 99.0, arm: 34.5, waist: 86.5, abUpper: 87.2, abMid: 89.5, abLower: 91.0, hip: 97.0, thigh: 56.5, calf: 37.2 },
+              { id: 'bm-q2', date: getPastDateISO(28), weight: 76.0, bodyFat: 17.8, neck: 38.0, chest: 99.5, arm: 35.0, waist: 85.0, abUpper: 85.8, abMid: 87.8, abLower: 89.2, hip: 96.8, thigh: 57.0, calf: 37.4 },
+              { id: 'bm-q3', date: getPastDateISO(14), weight: 75.2, bodyFat: 17.0, neck: 37.8, chest: 100.2, arm: 35.4, waist: 83.8, abUpper: 84.5, abMid: 86.2, abLower: 87.6, hip: 96.5, thigh: 57.5, calf: 37.6 },
+              { id: 'bm-q4', date: getPastDateISO(1), weight: 74.5, bodyFat: 16.4, neck: 37.6, chest: 101.0, arm: 35.8, waist: 82.5, abUpper: 83.0, abMid: 84.6, abLower: 86.0, hip: 96.2, thigh: 58.0, calf: 37.8 },
             ],
             photos: { before: null, after: null },
           };
@@ -1215,9 +1278,9 @@
             injuryNotes: 'Khớp gối phải hơi mỏi sau chạy dài > 7km do cơ mông nhỡ yếu. Cần tập trung ổn định gối thẳng trục mũi chân.',
             ohsaFlags: ['kneesCaveIn', 'feetTurnOut'],
             measurements: [
-              { id: 'bm-n1', date: getPastDateISO(35), weight: 55.6, bodyFat: 24.4, waist: 70.5, hip: 93.0, chest: 84.0, arm: 25.5, thigh: 51.0 },
-              { id: 'bm-n2', date: getPastDateISO(20), weight: 54.9, bodyFat: 23.7, waist: 69.2, hip: 92.8, chest: 84.0, arm: 25.4, thigh: 50.8 },
-              { id: 'bm-n3', date: getPastDateISO(2), weight: 54.2, bodyFat: 23.0, waist: 68.0, hip: 92.5, chest: 84.2, arm: 25.2, thigh: 50.5 },
+              { id: 'bm-n1', date: getPastDateISO(35), weight: 55.6, bodyFat: 24.4, neck: 31.5, chest: 84.0, arm: 25.5, waist: 70.5, abUpper: 72.0, abMid: 75.5, abLower: 79.0, hip: 93.0, thigh: 51.0, calf: 33.8 },
+              { id: 'bm-n2', date: getPastDateISO(20), weight: 54.9, bodyFat: 23.7, neck: 31.3, chest: 84.0, arm: 25.4, waist: 69.2, abUpper: 70.6, abMid: 74.0, abLower: 77.4, hip: 93.4, thigh: 50.8, calf: 33.6 },
+              { id: 'bm-n3', date: getPastDateISO(2), weight: 54.2, bodyFat: 23.0, neck: 31.2, chest: 84.2, arm: 25.2, waist: 68.0, abUpper: 69.2, abMid: 72.4, abLower: 75.8, hip: 94.0, thigh: 50.5, calf: 33.5 },
             ],
             photos: { before: null, after: null },
           };
@@ -1894,8 +1957,10 @@
         showStrength: true,
         showReadiness: true,
         showNutritionHabits: true,
+        showBodyMetrics: true,
+        showBeforeAfter: true,
       };
-      let assessmentViewState = { subTab: 'ohsa', benchmarkMetric: 'tTest' };
+      let assessmentViewState = { subTab: 'ohsa', benchmarkMetric: 'tTest', photoCompareMode: 'side', compareSliderPct: 50 };
       let nutritionMealTab = 'breakfast';
       let volumeChartInstance = null;
       let readinessChartInstance = null;
@@ -2609,32 +2674,163 @@
         };
       }
 
-      // Tính tổng khối lượng tạ (Total Volume) của buổi tập hiện tại
-      function calculateCurrentWorkoutVolume(client) {
-        const session =
-          client.program.sessions.find((s) => s.id === client.currentWorkoutDraft.sessionId) ||
-          client.program.sessions[0];
-        if (!session) return { totalVolume: 0, avgRpe: 0, doneSets: 0, totalSets: 0, perExercise: {} };
+      // Tiện ích chuyển đổi Thời gian (MM:SS) & Pace chạy (phút/km) cho chế độ Chạy bền
+      function parseDurationToMinutes(input) {
+        if (typeof input === 'number' && Number.isFinite(input)) return Math.max(0, input);
+        const s = String(input || '').trim();
+        if (!s) return 0;
+        if (s.includes(':')) {
+          const parts = s.split(':').map((p) => Number(p));
+          if (parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+            return Math.max(0, parts[0] + parts[1] / 60);
+          }
+          if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+            return Math.max(0, parts[0] * 60 + parts[1] + parts[2] / 60);
+          }
+        }
+        const num = parseFloat(s.replace(',', '.'));
+        return Number.isFinite(num) ? Math.max(0, num) : 0;
+      }
 
+      function formatMinutesToMMSS(totalMin) {
+        const mVal = Math.max(0, Number(totalMin) || 0);
+        if (mVal <= 0) return '00:00';
+        const totalSec = Math.round(mVal * 60);
+        const hrs = Math.floor(totalSec / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+        const pad = (n) => String(n).padStart(2, '0');
+        return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+      }
+
+      function formatPaceMinPerKm(paceMin) {
+        const p = Number(paceMin) || 0;
+        if (p <= 0 || !Number.isFinite(p)) return '--:--';
+        const totalSec = Math.round(p * 60);
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        return `${mins}:${String(secs).padStart(2, '0')}`;
+      }
+
+      function ensureWorkoutDraftMeta(client) {
+        if (!client.currentWorkoutDraft || typeof client.currentWorkoutDraft !== 'object') {
+          client.currentWorkoutDraft = { sessionId: client.program?.sessions?.[0]?.id || '', logs: {} };
+        }
+        if (!client.currentWorkoutDraft.logs || typeof client.currentWorkoutDraft.logs !== 'object') {
+          client.currentWorkoutDraft.logs = {};
+        }
+        if (!client.currentWorkoutDraft.modes || typeof client.currentWorkoutDraft.modes !== 'object') {
+          client.currentWorkoutDraft.modes = {};
+        }
+        if (!client.currentWorkoutDraft.notes || typeof client.currentWorkoutDraft.notes !== 'object') {
+          client.currentWorkoutDraft.notes = {};
+        }
+        if (!client.currentWorkoutDraft.bdwUnits || typeof client.currentWorkoutDraft.bdwUnits !== 'object') {
+          client.currentWorkoutDraft.bdwUnits = {};
+        }
+        if (typeof client.currentWorkoutDraft.sessionNote !== 'string') {
+          client.currentWorkoutDraft.sessionNote = '';
+        }
+        return client.currentWorkoutDraft;
+      }
+
+      function getExerciseLogMode(client, item, ex) {
+        const draft = ensureWorkoutDraftMeta(client);
+        const saved = draft.modes[item.uid];
+        if (saved === 'weighted' || saved === 'bdw' || saved === 'cardio') return saved;
+        if (item.logMode === 'weighted' || item.logMode === 'bdw' || item.logMode === 'cardio') return item.logMode;
+        const nameLow = String(ex?.name || '').toLowerCase();
+        const repsLow = String(item?.reps || '').toLowerCase();
+        if (
+          ex?.pattern === 'aerobic' ||
+          repsLow.includes('phút') ||
+          nameLow.includes('chạy') ||
+          nameLow.includes('zone 2') ||
+          nameLow.includes('đạp xe') ||
+          nameLow.includes('bơi')
+        ) {
+          return 'cardio';
+        }
+        if (ex?.equipment === 'bodyweight' || (ex?.pattern === 'core' && !['dumbbell', 'kettlebell', 'cable', 'barbell', 'machine'].includes(ex?.equipment))) {
+          return 'bdw';
+        }
+        return 'weighted';
+      }
+
+      // Tính tổng khối lượng tạ (Total Volume), BDW & chỉ số Chạy bền của buổi tập hiện tại
+      function calculateCurrentWorkoutVolume(client) {
+        const draft = ensureWorkoutDraftMeta(client);
+        const session =
+          client.program.sessions.find((s) => s.id === draft.sessionId) ||
+          client.program.sessions[0];
+        if (!session) {
+          return {
+            totalVolume: 0,
+            avgRpe: 0,
+            doneSets: 0,
+            totalSets: 0,
+            perExercise: {},
+            cardioDistanceKm: 0,
+            cardioDurationMin: 0,
+            avgPaceMinPerKm: 0,
+            cardioCalories: 0,
+            strengthDoneSets: 0,
+            bdwRepsTotal: 0,
+          };
+        }
+
+        const bodyWeight = Math.max(35, Number(client.weight) || 65);
         let totalVolume = 0;
         let rpeSum = 0;
         let rpeCount = 0;
         let doneSets = 0;
         let totalSets = 0;
+        let strengthDoneSets = 0;
+        let cardioDistanceKm = 0;
+        let cardioDurationMin = 0;
+        let cardioCalories = 0;
+        let bdwRepsTotal = 0;
         const perExercise = {};
 
         session.items.forEach((item) => {
-          const rows = client.currentWorkoutDraft.logs[item.uid] || [];
+          const ex = getExerciseById(item.exerciseId);
+          const mode = getExerciseLogMode(client, item, ex);
+          const bdwUnit = draft.bdwUnits[item.uid] || 'reps';
+          const rows = draft.logs[item.uid] || [];
           let exVol = 0;
           rows.forEach((row) => {
             totalSets += 1;
-            const kg = Math.max(0, Number(row.weight) || 0);
-            const reps = Math.max(0, Number(row.reps) || 0);
-            const rpe = Number(row.rpe) || 0;
-            // Với bài bodyweight (0 kg), tính hệ số ước lượng 1 để phản ánh số rep hoàn thành hoặc 0 kg theo công thức chuẩn Sets x Reps x Weight
-            const vol = kg * reps;
-            if (row.done) {
-              doneSets += 1;
+            if (!row.done) return;
+            doneSets += 1;
+            if (mode === 'cardio') {
+              const dur = parseDurationToMinutes(row.durationStr || row.durationMin || 0);
+              const dist = Math.max(0, Number(row.distanceKm) || 0);
+              cardioDurationMin += dur;
+              cardioDistanceKm += dist;
+              // Ước tính Calo chạy bộ chuẩn ACSM: ~1.036 kcal/kg/km hoặc MET 7.5 theo thời gian nếu chỉ nhập phút
+              const rowKcal = dist > 0 ? Math.round(bodyWeight * dist * 1.036) : Math.round(7.5 * bodyWeight * (dur / 60));
+              cardioCalories += rowKcal;
+            } else if (mode === 'bdw') {
+              strengthDoneSets += 1;
+              const extraKg = Math.max(0, Number(row.extraWeight) || 0);
+              const reps = Math.max(0, Number(row.reps) || 0);
+              const rpe = Number(row.rpe) || 0;
+              if (bdwUnit === 'reps') {
+                bdwRepsTotal += reps;
+                const effVol = (bodyWeight + extraKg) * reps;
+                exVol += effVol;
+                totalVolume += effVol;
+              }
+              if (rpe > 0) {
+                rpeSum += rpe;
+                rpeCount += 1;
+              }
+            } else {
+              strengthDoneSets += 1;
+              const kg = Math.max(0, Number(row.weight) || 0);
+              const reps = Math.max(0, Number(row.reps) || 0);
+              const rpe = Number(row.rpe) || 0;
+              const vol = kg * reps;
               exVol += vol;
               totalVolume += vol;
               if (rpe > 0) {
@@ -2646,12 +2842,20 @@
           perExercise[item.uid] = Math.round(exVol);
         });
 
+        const avgPaceMinPerKm = cardioDistanceKm > 0 && cardioDurationMin > 0 ? cardioDurationMin / cardioDistanceKm : 0;
+
         return {
           totalVolume: Math.round(totalVolume),
           avgRpe: rpeCount ? Number((rpeSum / rpeCount).toFixed(1)) : 0,
           doneSets,
           totalSets,
           perExercise,
+          cardioDistanceKm: Number(cardioDistanceKm.toFixed(2)),
+          cardioDurationMin: Number(cardioDurationMin.toFixed(1)),
+          avgPaceMinPerKm: Number(avgPaceMinPerKm.toFixed(2)),
+          cardioCalories: Math.round(cardioCalories),
+          strengthDoneSets,
+          bdwRepsTotal,
         };
       }
 
@@ -3459,6 +3663,131 @@
                         <div class="h-full bg-emerald-500 rounded-full" style="width: ${fb.goalPct}%"></div>
                       </div>
                     </div>
+                  </section>`;
+              })()}
+
+              <!-- Thẻ Ảnh Before & After + Chỉ số Hình thể theo mục tiêu (Cho học viên quan sát trực tiếp) -->
+              ${(() => {
+                const asmt = ensureClientAssessment(client);
+                const photos = asmt.photos || {};
+                const beforePhoto = photos.before && photos.before.dataUrl ? photos.before : null;
+                const afterPhoto = photos.after && photos.after.dataUrl ? photos.after : null;
+                const bodyComp = getBodyMeasurementComparison(client);
+                const hasBothPhotos = !!(beforePhoto && afterPhoto);
+                const compareMode = assessmentViewState.photoCompareMode || 'side';
+                const sliderPct = Number(assessmentViewState.compareSliderPct ?? 50);
+
+                return `
+                  <section class="p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <p class="text-xs text-zinc-500 dark:text-zinc-400">Hành trình Thay đổi Hình thể · Theo mục tiêu của bạn</p>
+                        <h2 class="text-base font-bold mt-0.5">Ảnh Before &amp; After và Số đo Vòng cơ thể</h2>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        ${
+                          hasBothPhotos
+                            ? `<div class="inline-flex rounded-lg border border-zinc-200 dark:border-zinc-700 p-0.5 bg-zinc-50 dark:bg-zinc-950">
+                                <button type="button" onclick="setPhotoCompareMode('side')" class="px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition-colors ${
+                                  compareMode === 'side' ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-500 dark:text-zinc-400'
+                                }">Song song</button>
+                                <button type="button" onclick="setPhotoCompareMode('slider')" class="px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition-colors ${
+                                  compareMode === 'slider' ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-500 dark:text-zinc-400'
+                                }">Thanh kéo</button>
+                              </div>`
+                            : ''
+                        }
+                        <button type="button" onclick="setView('reports')" class="min-h-[38px] px-3.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-semibold whitespace-nowrap flex items-center gap-1.5">
+                          <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                          <span>Báo cáo tiến độ</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    ${
+                      hasBothPhotos && compareMode === 'slider'
+                        ? `<div class="max-w-md mx-auto space-y-2.5">
+                            <div class="relative aspect-[3/4] rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 select-none">
+                              <img src="${afterPhoto.dataUrl}" alt="Ảnh After" class="w-full h-full object-cover" />
+                              <div id="ba-slider-before-clip" class="absolute inset-0 overflow-hidden" style="clip-path: inset(0 ${100 - sliderPct}% 0 0);">
+                                <img src="${beforePhoto.dataUrl}" alt="Ảnh Before" class="w-full h-full object-cover" />
+                              </div>
+                              <div id="ba-slider-divider" class="absolute top-0 bottom-0 w-0.5 bg-white shadow" style="left: ${sliderPct}%;">
+                                <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-white text-zinc-900 shadow-md flex items-center justify-center text-[11px] font-bold">⇄</div>
+                              </div>
+                              <span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-zinc-950/75 text-white text-[10px] font-bold">BEFORE · ${esc(beforePhoto.date || '')}</span>
+                              <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-emerald-600/90 text-white text-[10px] font-bold">AFTER · ${esc(afterPhoto.date || '')}</span>
+                            </div>
+                            <input type="range" min="0" max="100" value="${sliderPct}" oninput="updatePhotoCompareSlider(this.value)" class="w-full accent-emerald-500 cursor-ew-resize" aria-label="Kéo để so sánh ảnh Before và After" />
+                          </div>`
+                        : `<div class="grid grid-cols-2 gap-3">
+                            ${[
+                              { slot: 'before', title: 'TRƯỚC (BEFORE)', photo: beforePhoto },
+                              { slot: 'after', title: 'SAU (AFTER)', photo: afterPhoto },
+                            ]
+                              .map(
+                                (p) => `
+                                <div class="rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden bg-zinc-50 dark:bg-zinc-950">
+                                  <div class="px-3 py-2 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 text-[11px]">
+                                    <span class="font-bold ${p.slot === 'after' ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-600 dark:text-zinc-300'}">${p.title}</span>
+                                    <span class="font-mono tabular-nums text-zinc-500">${esc(p.photo?.date || 'Chưa cập nhật')}</span>
+                                  </div>
+                                  <div class="aspect-[3/4] flex items-center justify-center">
+                                    ${
+                                      p.photo
+                                        ? `<img src="${p.photo.dataUrl}" alt="${p.title}" class="w-full h-full object-cover" />`
+                                        : `<div class="text-center px-3 text-zinc-400">
+                                            <i data-lucide="image" class="w-6 h-6 mx-auto opacity-50"></i>
+                                            <p class="text-[11px] mt-1.5">HLV sẽ cập nhật ảnh ${p.slot === 'before' ? 'ban đầu' : 'tiến độ'}</p>
+                                          </div>`
+                                    }
+                                  </div>
+                                </div>`
+                              )
+                              .join('')}
+                          </div>`
+                    }
+
+                    ${
+                      bodyComp.rows.length
+                        ? `<div>
+                            <div class="flex items-center justify-between text-xs mb-2.5">
+                              <span class="font-semibold">Chỉ số Hình thể trọng tâm (HLV chọn theo mục tiêu)</span>
+                              <span class="font-mono tabular-nums text-[11px] text-zinc-500">${
+                                bodyComp.first?.date && bodyComp.latest?.date && bodyComp.first.date !== bodyComp.latest.date
+                                  ? `${esc(bodyComp.first.date)} → ${esc(bodyComp.latest.date)}`
+                                  : esc(bodyComp.latest?.date || '')
+                              }</span>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                              ${bodyComp.rows
+                                .map((m) => {
+                                  const deltaTone =
+                                    m.delta === null || m.delta === 0
+                                      ? 'text-zinc-500'
+                                      : m.delta < 0
+                                      ? 'text-emerald-600 dark:text-emerald-400'
+                                      : 'text-amber-600 dark:text-amber-400';
+                                  return `
+                                    <div class="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60">
+                                      <p class="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">${esc(m.label)}</p>
+                                      <p class="font-mono tabular-nums text-lg font-bold mt-1">
+                                        ${m.latestVal} <span class="text-[11px] font-normal text-zinc-500">${esc(m.unit)}</span>
+                                      </p>
+                                      <p class="text-[11px] font-mono tabular-nums mt-0.5 ${deltaTone}">
+                                        ${
+                                          m.delta !== null
+                                            ? `${m.startVal} → ${m.latestVal} (${m.delta > 0 ? '+' : ''}${m.delta})`
+                                            : 'Mốc khởi điểm'
+                                        }
+                                      </p>
+                                    </div>`;
+                                })
+                                .join('')}
+                            </div>
+                          </div>`
+                        : ''
+                    }
                   </section>`;
               })()}
             </div>`;
@@ -4395,11 +4724,18 @@
                 : ''
             }
 
-            <!-- Thanh tóm tắt Volume trực tiếp -->
-            <div class="grid grid-cols-3 gap-3">
+            <!-- Thanh tóm tắt Volume & Chạy bền trực tiếp -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div class="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
                 <p class="text-xs text-zinc-500 dark:text-zinc-400">Tổng Volume buổi tập</p>
                 <p id="live-total-volume" class="font-mono tabular-nums text-xl sm:text-2xl font-bold text-emerald-500 mt-1">${stats.totalVolume.toLocaleString('vi-VN')} <span class="text-xs font-normal text-zinc-500">kg</span></p>
+              </div>
+              <div class="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+                <p class="text-xs text-zinc-500 dark:text-zinc-400">Chạy bền · Pace TB</p>
+                <p class="font-mono tabular-nums text-lg sm:text-xl font-bold mt-1">
+                  ${stats.cardioDistanceKm > 0 ? `${stats.cardioDistanceKm} km` : stats.cardioDurationMin > 0 ? `${formatMinutesToMMSS(stats.cardioDurationMin)}` : '--'}
+                </p>
+                <p class="text-[11px] font-mono text-zinc-500">${stats.avgPaceMinPerKm > 0 ? `Pace ${formatPaceMinPerKm(stats.avgPaceMinPerKm)} /km` : 'Nhập mục Chạy bền'}</p>
               </div>
               <div class="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
                 <p class="text-xs text-zinc-500 dark:text-zinc-400">RPE trung bình</p>
@@ -4416,143 +4752,396 @@
               <div class="xl:col-span-7 space-y-4">
                 ${(session ? session.items : [])
                   .map((item) => {
+                    const draft = ensureWorkoutDraftMeta(client);
                     const ex = getExerciseById(item.exerciseId);
-                    const rows = client.currentWorkoutDraft.logs[item.uid] || [];
+                    const mode = getExerciseLogMode(client, item, ex);
+                    const bdwUnit = draft.bdwUnits[item.uid] || 'reps';
+                    const exNote = draft.notes[item.uid] || '';
+                    const rows = draft.logs[item.uid] || [];
                     const exVol = stats.perExercise[item.uid] || 0;
                     const storedPR = getBestExercisePR(client, item.exerciseId);
                     let sessionBestE1rm = 0;
-                    rows.forEach((r) => {
-                      const c = calculate1RM(r.weight, r.reps);
-                      if (c.estimated > sessionBestE1rm) sessionBestE1rm = c.estimated;
-                    });
+                    if (mode === 'weighted') {
+                      rows.forEach((r) => {
+                        const c = calculate1RM(r.weight, r.reps);
+                        if (c.estimated > sessionBestE1rm) sessionBestE1rm = c.estimated;
+                      });
+                    }
+
+                    // Tóm tắt chạy bền riêng của bài tập này
+                    let exCardioDist = 0;
+                    let exCardioDur = 0;
+                    if (mode === 'cardio') {
+                      rows.forEach((r) => {
+                        exCardioDur += parseDurationToMinutes(r.durationStr || r.durationMin || 0);
+                        exCardioDist += Math.max(0, Number(r.distanceKm) || 0);
+                      });
+                    }
+                    const exCardioPace = exCardioDist > 0 && exCardioDur > 0 ? formatPaceMinPerKm(exCardioDur / exCardioDist) : '--:--';
+
                     return `
                       <section class="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
-                        <div class="p-4 border-b border-zinc-200 dark:border-zinc-800 flex items-start justify-between gap-3">
-                          <div class="min-w-0">
-                            <h3 class="text-base font-bold leading-snug">${esc(ex ? ex.name : 'Bài tập')}</h3>
-                            <p class="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums mt-1">
-                              Mục tiêu: ${item.sets}×${esc(item.reps)} · Tempo ${esc(item.tempo)} · Nghỉ ${item.rest}s · Volume: <strong class="text-emerald-600 dark:text-emerald-400">${exVol.toLocaleString('vi-VN')} kg</strong>
-                            </p>
-                            <p class="text-[11px] font-mono tabular-nums mt-1 text-zinc-500 dark:text-zinc-400">
+                        <div class="p-4 border-b border-zinc-200 dark:border-zinc-800 space-y-3">
+                          <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                              <h3 class="text-base font-bold leading-snug">${esc(ex ? ex.name : 'Bài tập')}</h3>
+                              <p class="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums mt-1">
+                                ${
+                                  mode === 'cardio'
+                                    ? `Mục tiêu: ${item.sets}×${esc(item.reps)} · Tổng: <strong class="text-emerald-600 dark:text-emerald-400">${formatMinutesToMMSS(exCardioDur)}</strong> · ${exCardioDist.toFixed(2)} km · Pace TB ${exCardioPace}/km`
+                                    : mode === 'bdw'
+                                    ? `Mục tiêu: ${item.sets}×${esc(item.reps)} · Chế độ <strong class="text-emerald-600 dark:text-emerald-400">BDW (${client.weight}kg)</strong> · Nghỉ ${item.rest}s`
+                                    : `Mục tiêu: ${item.sets}×${esc(item.reps)} · Tempo ${esc(item.tempo)} · Nghỉ ${item.rest}s · Volume: <strong class="text-emerald-600 dark:text-emerald-400">${exVol.toLocaleString('vi-VN')} kg</strong>`
+                                }
+                              </p>
                               ${
-                                storedPR
-                                  ? `Kỷ lục 1RM (${esc(getFormulaLabel())}): <strong class="text-amber-600 dark:text-amber-400">${storedPR.bestE1rm} kg</strong> (${storedPR.bestSet.weight}kg × ${storedPR.bestSet.reps})`
-                                  : sessionBestE1rm > 0
-                                  ? `Ước tính 1RM buổi này: <strong class="text-emerald-600 dark:text-emerald-400">${sessionBestE1rm} kg</strong>`
-                                  : 'Chưa có mốc 1RM · Nhập tạ & reps để tự động ước tính'
+                                mode === 'weighted'
+                                  ? `<p class="text-[11px] font-mono tabular-nums mt-1 text-zinc-500 dark:text-zinc-400">
+                                      ${
+                                        storedPR
+                                          ? `Kỷ lục 1RM (${esc(getFormulaLabel())}): <strong class="text-amber-600 dark:text-amber-400">${storedPR.bestE1rm} kg</strong> (${storedPR.bestSet.weight}kg × ${storedPR.bestSet.reps})`
+                                          : sessionBestE1rm > 0
+                                          ? `Ước tính 1RM buổi này: <strong class="text-emerald-600 dark:text-emerald-400">${sessionBestE1rm} kg</strong>`
+                                          : 'Chưa có mốc 1RM · Nhập tạ & reps để tự động ước tính'
+                                      }
+                                    </p>`
+                                  : ''
                               }
-                            </p>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                              ${
+                                mode === 'weighted'
+                                  ? `<button
+                                      type="button"
+                                      onclick="openLoadTableModal('${item.exerciseId}', '${session.id}', '${item.uid}')"
+                                      class="min-h-[38px] px-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-mono font-semibold whitespace-nowrap"
+                                      title="Bảng tải trọng %1RM"
+                                    >
+                                      %1RM
+                                    </button>`
+                                  : ''
+                              }
+                              <button
+                                type="button"
+                                onclick="openExerciseDetailModal('${item.exerciseId}')"
+                                class="min-h-[38px] px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-semibold flex items-center gap-1.5"
+                              >
+                                <i data-lucide="video" class="w-3.5 h-3.5 text-emerald-500"></i>
+                                <span class="hidden sm:inline">Video</span>
+                              </button>
+                              <button
+                                type="button"
+                                onclick="startRestTimer(${item.rest || 60}, '${esc(ex ? ex.name : 'Nghỉ giữa hiệp')}')"
+                                class="min-h-[38px] px-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-amber-500/20 text-xs font-mono font-semibold text-amber-600 dark:text-amber-400"
+                                title="Bấm giờ nghỉ"
+                              >
+                                ${item.rest || 60}s
+                              </button>
+                            </div>
                           </div>
-                          <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                            <button
-                              type="button"
-                              onclick="openLoadTableModal('${item.exerciseId}', '${session.id}', '${item.uid}')"
-                              class="min-h-[40px] px-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-mono font-semibold whitespace-nowrap"
-                              title="Bảng tải trọng %1RM"
-                            >
-                              %1RM
-                            </button>
-                            <button
-                              type="button"
-                              onclick="openExerciseDetailModal('${item.exerciseId}')"
-                              class="min-h-[40px] px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-semibold flex items-center gap-1.5"
-                            >
-                              <i data-lucide="video" class="w-3.5 h-3.5 text-emerald-500"></i>
-                              <span class="hidden sm:inline">Video & Lỗi sai</span>
-                            </button>
-                            <button
-                              type="button"
-                              onclick="startRestTimer(${item.rest || 60}, '${esc(ex ? ex.name : 'Nghỉ giữa hiệp')}')"
-                              class="min-h-[40px] px-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-amber-500/20 text-xs font-mono font-semibold text-amber-600 dark:text-amber-400"
-                              title="Bấm giờ nghỉ"
-                            >
-                              ${item.rest || 60}s
-                            </button>
+
+                          <!-- Bộ chuyển chế độ ghi nhận: Tạ (kg) | BDW | Chạy bền -->
+                          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <div class="inline-flex p-0.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 text-[11px] font-semibold">
+                              <button
+                                type="button"
+                                onclick="setExerciseLogMode('${item.uid}', 'weighted')"
+                                class="px-2.5 py-1.5 rounded-md transition-colors ${
+                                  mode === 'weighted'
+                                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-sm'
+                                    : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+                                }"
+                              >
+                                Tạ (kg)
+                              </button>
+                              <button
+                                type="button"
+                                onclick="setExerciseLogMode('${item.uid}', 'bdw')"
+                                class="px-2.5 py-1.5 rounded-md transition-colors ${
+                                  mode === 'bdw'
+                                    ? 'bg-emerald-500 text-zinc-950 shadow-sm font-bold'
+                                    : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+                                }"
+                              >
+                                BDW
+                              </button>
+                              <button
+                                type="button"
+                                onclick="setExerciseLogMode('${item.uid}', 'cardio')"
+                                class="px-2.5 py-1.5 rounded-md transition-colors ${
+                                  mode === 'cardio'
+                                    ? 'bg-amber-500 text-zinc-950 shadow-sm font-bold'
+                                    : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+                                }"
+                              >
+                                Chạy bền
+                              </button>
+                            </div>
+                            ${
+                              mode === 'bdw'
+                                ? `<div class="inline-flex items-center gap-1.5 text-[11px] text-zinc-500">
+                                    <span>Đơn vị:</span>
+                                    <button type="button" onclick="setBdwUnit('${item.uid}', 'reps')" class="px-2 py-1 rounded border ${bdwUnit === 'reps' ? 'border-emerald-500 text-emerald-500 font-bold' : 'border-zinc-300 dark:border-zinc-700'}">Reps</button>
+                                    <button type="button" onclick="setBdwUnit('${item.uid}', 'sec')" class="px-2 py-1 rounded border ${bdwUnit === 'sec' ? 'border-emerald-500 text-emerald-500 font-bold' : 'border-zinc-300 dark:border-zinc-700'}">Giây (Hold)</button>
+                                  </div>`
+                                : mode === 'cardio'
+                                ? `<span class="text-[11px] text-zinc-500">Nhập 2 trong 3 ô (Thời gian · Km · Pace) để tự tính</span>`
+                                : ''
+                            }
                           </div>
                         </div>
 
                         <div class="p-4 space-y-2.5">
-                          <div class="grid grid-cols-12 gap-2 text-[11px] font-semibold text-zinc-500 px-1">
-                            <div class="col-span-2">Hiệp</div>
-                            <div class="col-span-3">Tạ (kg)</div>
-                            <div class="col-span-3">Số Reps</div>
-                            <div class="col-span-2">${isRir ? 'RIR' : 'RPE'}</div>
-                            <div class="col-span-2 text-right">Xong</div>
-                          </div>
-                          ${rows
-                            .map((row, sIdx) => {
-                              const displayEffort = isRir ? Math.max(0, Number((10 - (Number(row.rpe) || 8)).toFixed(1))) : row.rpe;
-                              const set1rm = calculate1RM(row.weight, row.reps);
-                              const beatsPR = storedPR && set1rm.estimated > storedPR.bestE1rm;
-                              const prDelta = beatsPR ? Number((set1rm.estimated - storedPR.bestE1rm).toFixed(1)) : 0;
-                              return `
-                                <div class="${row.done ? 'bg-emerald-500/10 rounded-lg py-1.5 px-1.5' : 'py-1 px-1'} space-y-1">
-                                  <div class="grid grid-cols-12 gap-2 items-center">
-                                    <div class="col-span-2 font-mono tabular-nums text-xs font-bold text-zinc-500">#${sIdx + 1}</div>
-                                    <div class="col-span-3">
-                                      <input
-                                        type="number" min="0" step="0.5" value="${row.weight}"
-                                        onchange="updateWorkoutSet('${item.uid}', ${sIdx}, 'weight', Number(this.value))"
-                                        class="w-full h-11 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono tabular-nums text-sm font-semibold text-center"
-                                      />
-                                    </div>
-                                    <div class="col-span-3">
-                                      <input
-                                        type="number" min="0" step="1" value="${row.reps}"
-                                        onchange="updateWorkoutSet('${item.uid}', ${sIdx}, 'reps', Number(this.value))"
-                                        class="w-full h-11 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono tabular-nums text-sm font-semibold text-center"
-                                      />
-                                    </div>
-                                    <div class="col-span-2">
-                                      <input
-                                        type="number" min="${isRir ? 0 : 1}" max="${isRir ? 9 : 10}" step="0.5" value="${displayEffort}"
-                                        onchange="updateWorkoutSetEffort('${item.uid}', ${sIdx}, Number(this.value))"
-                                        class="w-full h-11 px-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono tabular-nums text-sm font-semibold text-center"
-                                      />
-                                    </div>
-                                    <div class="col-span-2 flex justify-end">
-                                      <button
-                                        type="button"
-                                        onclick="toggleWorkoutSetDone('${item.uid}', ${sIdx}, ${item.rest || 60}, '${esc(ex ? ex.name : '')}')"
-                                        class="w-11 h-11 rounded-lg flex items-center justify-center transition-colors ${
-                                          row.done
-                                            ? 'bg-emerald-500 text-zinc-950'
-                                            : 'border border-zinc-300 dark:border-zinc-700 hover:border-emerald-500 text-zinc-400'
-                                        }"
-                                        aria-label="Đánh dấu hoàn thành hiệp ${sIdx + 1}"
-                                      >
-                                        <i data-lucide="check" class="w-5 h-5"></i>
-                                      </button>
-                                    </div>
-                                  </div>
-                                  ${
-                                    set1rm.estimated > 0
-                                      ? `<div class="flex items-center justify-between px-1 text-[11px] font-mono tabular-nums">
-                                          <span class="text-zinc-500">Ước tính 1RM: <strong class="text-zinc-800 dark:text-zinc-200">${set1rm.estimated} kg</strong> (Epley ${set1rm.epley} · Brzycki ${set1rm.brzycki})</span>
-                                          ${
-                                            beatsPR
-                                              ? `<span class="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1"><i data-lucide="trophy" class="w-3 h-3"></i> Phá PR +${prDelta} kg</span>`
-                                              : ''
-                                          }
-                                        </div>`
-                                      : ''
-                                  }
-                                </div>`;
-                            })
-                            .join('')}
+                          ${
+                            mode === 'cardio'
+                              ? `
+                                <div class="grid grid-cols-12 gap-2 text-[11px] font-semibold text-zinc-500 px-1">
+                                  <div class="col-span-1">Lượt</div>
+                                  <div class="col-span-3">Thời gian</div>
+                                  <div class="col-span-3">Quãng đường</div>
+                                  <div class="col-span-3">Pace (/km)</div>
+                                  <div class="col-span-2 text-right">Xong</div>
+                                </div>
+                                ${rows
+                                  .map((row, sIdx) => {
+                                    const durStr = row.durationStr || (row.durationMin ? formatMinutesToMMSS(row.durationMin) : '30:00');
+                                    const distVal = row.distanceKm !== undefined ? row.distanceKm : 5;
+                                    const paceStr = row.paceStr || (Number(distVal) > 0 ? formatPaceMinPerKm(parseDurationToMinutes(durStr) / Number(distVal)) : '6:00');
+                                    const durMin = parseDurationToMinutes(durStr);
+                                    const speedKmh = durMin > 0 && Number(distVal) > 0 ? ((Number(distVal) / durMin) * 60).toFixed(1) : '--';
+                                    const estRowKcal =
+                                      Number(distVal) > 0
+                                        ? Math.round((Number(client.weight) || 65) * Number(distVal) * 1.036)
+                                        : Math.round(7.5 * (Number(client.weight) || 65) * (durMin / 60));
+                                    return `
+                                      <div class="${row.done ? 'bg-emerald-500/10 rounded-lg py-1.5 px-1.5' : 'py-1 px-1'} space-y-1">
+                                        <div class="grid grid-cols-12 gap-2 items-center">
+                                          <div class="col-span-1 font-mono tabular-nums text-xs font-bold text-zinc-500">#${sIdx + 1}</div>
+                                          <div class="col-span-3">
+                                            <input
+                                              type="text" value="${esc(durStr)}" placeholder="30:00"
+                                              onchange="updateCardioSet('${item.uid}', ${sIdx}, 'duration', this.value)"
+                                              class="w-full h-11 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono tabular-nums text-sm font-semibold text-center"
+                                              title="Thời gian chạy (phút:giây)"
+                                            />
+                                          </div>
+                                          <div class="col-span-3">
+                                            <div class="relative">
+                                              <input
+                                                type="number" min="0" step="0.05" value="${distVal}"
+                                                onchange="updateCardioSet('${item.uid}', ${sIdx}, 'distance', this.value)"
+                                                class="w-full h-11 pl-2 pr-7 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono tabular-nums text-sm font-semibold text-center"
+                                                title="Quãng đường (km)"
+                                              />
+                                              <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-zinc-400 pointer-events-none">km</span>
+                                            </div>
+                                          </div>
+                                          <div class="col-span-3">
+                                            <input
+                                              type="text" value="${esc(paceStr)}" placeholder="6:00"
+                                              onchange="updateCardioSet('${item.uid}', ${sIdx}, 'pace', this.value)"
+                                              class="w-full h-11 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono tabular-nums text-sm font-semibold text-center text-amber-600 dark:text-amber-400"
+                                              title="Pace chạy (phút:giây / km)"
+                                            />
+                                          </div>
+                                          <div class="col-span-2 flex justify-end">
+                                            <button
+                                              type="button"
+                                              onclick="toggleWorkoutSetDone('${item.uid}', ${sIdx}, 0, '${esc(ex ? ex.name : '')}')"
+                                              class="w-11 h-11 rounded-lg flex items-center justify-center transition-colors ${
+                                                row.done
+                                                  ? 'bg-emerald-500 text-zinc-950'
+                                                  : 'border border-zinc-300 dark:border-zinc-700 hover:border-emerald-500 text-zinc-400'
+                                              }"
+                                              aria-label="Đánh dấu hoàn thành lượt ${sIdx + 1}"
+                                            >
+                                              <i data-lucide="check" class="w-5 h-5"></i>
+                                            </button>
+                                          </div>
+                                        </div>
+                                        <div class="flex items-center justify-between px-1 text-[11px] font-mono tabular-nums text-zinc-500">
+                                          <span>Tốc độ: <strong class="text-zinc-800 dark:text-zinc-200">${speedKmh} km/h</strong></span>
+                                          <span>Ước tính đốt: <strong class="text-emerald-600 dark:text-emerald-400">~${estRowKcal} kcal</strong></span>
+                                        </div>
+                                      </div>`;
+                                  })
+                                  .join('')}
+                              `
+                              : mode === 'bdw'
+                              ? `
+                                <div class="grid grid-cols-12 gap-2 text-[11px] font-semibold text-zinc-500 px-1">
+                                  <div class="col-span-1">Hiệp</div>
+                                  <div class="col-span-4">Tải trọng (BDW)</div>
+                                  <div class="col-span-3">${bdwUnit === 'sec' ? 'Giữ (giây)' : 'Số Reps'}</div>
+                                  <div class="col-span-2">${isRir ? 'RIR' : 'RPE'}</div>
+                                  <div class="col-span-2 text-right">Xong</div>
+                                </div>
+                                ${rows
+                                  .map((row, sIdx) => {
+                                    const displayEffort = isRir ? Math.max(0, Number((10 - (Number(row.rpe) || 8)).toFixed(1))) : row.rpe;
+                                    const extraKg = Math.max(0, Number(row.extraWeight) || 0);
+                                    return `
+                                      <div class="${row.done ? 'bg-emerald-500/10 rounded-lg py-1.5 px-1.5' : 'py-1 px-1'} space-y-1">
+                                        <div class="grid grid-cols-12 gap-2 items-center">
+                                          <div class="col-span-1 font-mono tabular-nums text-xs font-bold text-zinc-500">#${sIdx + 1}</div>
+                                          <div class="col-span-4 flex items-center gap-1">
+                                            <span class="h-11 px-2 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-400 font-mono text-xs font-bold inline-flex items-center shrink-0">BDW</span>
+                                            <div class="relative flex-1 min-w-0">
+                                              <span class="absolute left-1.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-zinc-400 pointer-events-none">+</span>
+                                              <input
+                                                type="number" min="0" step="0.5" value="${extraKg}"
+                                                onchange="updateWorkoutSet('${item.uid}', ${sIdx}, 'extraWeight', Number(this.value))"
+                                                class="w-full h-11 pl-4 pr-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono tabular-nums text-sm font-semibold text-center"
+                                                title="Tạ phụ đeo thêm (kg), để 0 nếu thuần trọng lượng cơ thể"
+                                              />
+                                            </div>
+                                          </div>
+                                          <div class="col-span-3">
+                                            <input
+                                              type="number" min="0" step="1" value="${row.reps}"
+                                              onchange="updateWorkoutSet('${item.uid}', ${sIdx}, 'reps', Number(this.value))"
+                                              class="w-full h-11 px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono tabular-nums text-sm font-semibold text-center"
+                                            />
+                                          </div>
+                                          <div class="col-span-2">
+                                            <input
+                                              type="number" min="${isRir ? 0 : 1}" max="${isRir ? 9 : 10}" step="0.5" value="${displayEffort}"
+                                              onchange="updateWorkoutSetEffort('${item.uid}', ${sIdx}, Number(this.value))"
+                                              class="w-full h-11 px-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono tabular-nums text-sm font-semibold text-center"
+                                            />
+                                          </div>
+                                          <div class="col-span-2 flex justify-end">
+                                            <button
+                                              type="button"
+                                              onclick="toggleWorkoutSetDone('${item.uid}', ${sIdx}, ${item.rest || 60}, '${esc(ex ? ex.name : '')}')"
+                                              class="w-11 h-11 rounded-lg flex items-center justify-center transition-colors ${
+                                                row.done
+                                                  ? 'bg-emerald-500 text-zinc-950'
+                                                  : 'border border-zinc-300 dark:border-zinc-700 hover:border-emerald-500 text-zinc-400'
+                                              }"
+                                              aria-label="Đánh dấu hoàn thành hiệp ${sIdx + 1}"
+                                            >
+                                              <i data-lucide="check" class="w-5 h-5"></i>
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </div>`;
+                                  })
+                                  .join('')}
+                              `
+                              : `
+                                <div class="grid grid-cols-12 gap-2 text-[11px] font-semibold text-zinc-500 px-1">
+                                  <div class="col-span-2">Hiệp</div>
+                                  <div class="col-span-3">Tạ (kg)</div>
+                                  <div class="col-span-3">Số Reps</div>
+                                  <div class="col-span-2">${isRir ? 'RIR' : 'RPE'}</div>
+                                  <div class="col-span-2 text-right">Xong</div>
+                                </div>
+                                ${rows
+                                  .map((row, sIdx) => {
+                                    const displayEffort = isRir ? Math.max(0, Number((10 - (Number(row.rpe) || 8)).toFixed(1))) : row.rpe;
+                                    const set1rm = calculate1RM(row.weight, row.reps);
+                                    const beatsPR = storedPR && set1rm.estimated > storedPR.bestE1rm;
+                                    const prDelta = beatsPR ? Number((set1rm.estimated - storedPR.bestE1rm).toFixed(1)) : 0;
+                                    return `
+                                      <div class="${row.done ? 'bg-emerald-500/10 rounded-lg py-1.5 px-1.5' : 'py-1 px-1'} space-y-1">
+                                        <div class="grid grid-cols-12 gap-2 items-center">
+                                          <div class="col-span-2 font-mono tabular-nums text-xs font-bold text-zinc-500">#${sIdx + 1}</div>
+                                          <div class="col-span-3">
+                                            <input
+                                              type="number" min="0" step="0.5" value="${row.weight}"
+                                              onchange="updateWorkoutSet('${item.uid}', ${sIdx}, 'weight', Number(this.value))"
+                                              class="w-full h-11 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono tabular-nums text-sm font-semibold text-center"
+                                            />
+                                          </div>
+                                          <div class="col-span-3">
+                                            <input
+                                              type="number" min="0" step="1" value="${row.reps}"
+                                              onchange="updateWorkoutSet('${item.uid}', ${sIdx}, 'reps', Number(this.value))"
+                                              class="w-full h-11 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono tabular-nums text-sm font-semibold text-center"
+                                            />
+                                          </div>
+                                          <div class="col-span-2">
+                                            <input
+                                              type="number" min="${isRir ? 0 : 1}" max="${isRir ? 9 : 10}" step="0.5" value="${displayEffort}"
+                                              onchange="updateWorkoutSetEffort('${item.uid}', ${sIdx}, Number(this.value))"
+                                              class="w-full h-11 px-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono tabular-nums text-sm font-semibold text-center"
+                                            />
+                                          </div>
+                                          <div class="col-span-2 flex justify-end">
+                                            <button
+                                              type="button"
+                                              onclick="toggleWorkoutSetDone('${item.uid}', ${sIdx}, ${item.rest || 60}, '${esc(ex ? ex.name : '')}')"
+                                              class="w-11 h-11 rounded-lg flex items-center justify-center transition-colors ${
+                                                row.done
+                                                  ? 'bg-emerald-500 text-zinc-950'
+                                                  : 'border border-zinc-300 dark:border-zinc-700 hover:border-emerald-500 text-zinc-400'
+                                              }"
+                                              aria-label="Đánh dấu hoàn thành hiệp ${sIdx + 1}"
+                                            >
+                                              <i data-lucide="check" class="w-5 h-5"></i>
+                                            </button>
+                                          </div>
+                                        </div>
+                                        ${
+                                          set1rm.estimated > 0
+                                            ? `<div class="flex items-center justify-between px-1 text-[11px] font-mono tabular-nums">
+                                                <span class="text-zinc-500">Ước tính 1RM: <strong class="text-zinc-800 dark:text-zinc-200">${set1rm.estimated} kg</strong> (Epley ${set1rm.epley} · Brzycki ${set1rm.brzycki})</span>
+                                                ${
+                                                  beatsPR
+                                                    ? `<span class="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1"><i data-lucide="trophy" class="w-3 h-3"></i> Phá PR +${prDelta} kg</span>`
+                                                    : ''
+                                                }
+                                              </div>`
+                                            : ''
+                                        }
+                                      </div>`;
+                                  })
+                                  .join('')}
+                              `
+                          }
 
-                          <div class="pt-2 flex items-center justify-between">
-                            <button type="button" onclick="addWorkoutSet('${item.uid}')" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">+ Thêm hiệp</button>
-                            ${
-                              rows.length > 1
-                                ? `<button type="button" onclick="removeWorkoutSet('${item.uid}')" class="text-xs text-zinc-500 hover:text-red-500">Bớt 1 hiệp</button>`
-                                : ''
-                            }
+                          <!-- Vùng Ghi chú nhanh của bài tập -->
+                          <div class="pt-2 border-t border-zinc-100 dark:border-zinc-800/80 space-y-2">
+                            <div class="flex items-center gap-2">
+                              <i data-lucide="notebook-pen" class="w-3.5 h-3.5 text-zinc-400 shrink-0"></i>
+                              <input
+                                type="text"
+                                value="${esc(exNote)}"
+                                onchange="updateExerciseNote('${item.uid}', this.value)"
+                                placeholder="Ghi chú bài tập (cảm giác khớp, kỹ thuật, mặt sân, dây kháng lực...)"
+                                class="w-full h-9 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs focus:outline-none focus:border-emerald-500"
+                              />
+                            </div>
+                            <div class="flex items-center justify-between">
+                              <button type="button" onclick="addWorkoutSet('${item.uid}')" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">
+                                ${mode === 'cardio' ? '+ Thêm lượt chạy' : '+ Thêm hiệp'}
+                              </button>
+                              ${
+                                rows.length > 1
+                                  ? `<button type="button" onclick="removeWorkoutSet('${item.uid}')" class="text-xs text-zinc-500 hover:text-red-500">${mode === 'cardio' ? 'Bớt 1 lượt' : 'Bớt 1 hiệp'}</button>`
+                                  : ''
+                              }
+                            </div>
                           </div>
                         </div>
                       </section>`;
                   })
                   .join('')}
+
+                <!-- Vùng Ghi chú tổng kết buổi tập -->
+                <div class="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-2">
+                  <label class="text-xs font-bold flex items-center gap-1.5 text-zinc-700 dark:text-zinc-200">
+                    <i data-lucide="file-pen-line" class="w-4 h-4 text-emerald-500"></i>
+                    <span>Ghi chú chung buổi tập</span>
+                  </label>
+                  <textarea
+                    rows="2"
+                    onchange="updateSessionNote(this.value)"
+                    placeholder="Ghi nhận cảm nhận tổng quan, tình trạng thể lực, giấc ngủ hoặc điểm cần điều chỉnh cho buổi tiếp theo..."
+                    class="w-full rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 px-3 py-2 text-xs focus:outline-none focus:border-emerald-500"
+                  >${esc(ensureWorkoutDraftMeta(client).sessionNote || '')}</textarea>
+                </div>
 
                 ${(() => {
                   const pkg = client.ptPackage || { totalSessions: 0, usedSessions: 0 };
@@ -4574,7 +5163,7 @@
                   class="w-full min-h-[48px] rounded-xl bg-emerald-500 hover:bg-emerald-600 text-zinc-950 font-bold text-sm flex items-center justify-center gap-2 transition-colors"
                 >
                   <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-                  <span>Hoàn thành & Lưu buổi tập (Tự động cập nhật PR 1RM)</span>
+                  <span>Hoàn thành & Lưu buổi tập (Tự động cập nhật PR & Calo)</span>
                 </button>
               </div>
 
@@ -4634,15 +5223,20 @@
                       .slice(0, 6)
                       .map(
                         (h) => `
-                        <div class="px-5 py-3 flex items-center justify-between gap-3">
-                          <div>
-                            <p class="font-semibold text-zinc-900 dark:text-zinc-100">${esc(h.sessionName)} · ${esc(h.weekLabel)}</p>
-                            <p class="text-zinc-500 font-mono tabular-nums">${esc(h.date)} · ${h.setsCompleted} hiệp</p>
+                        <div class="px-5 py-3 space-y-1.5">
+                          <div class="flex items-center justify-between gap-3">
+                            <div>
+                              <p class="font-semibold text-zinc-900 dark:text-zinc-100">${esc(h.sessionName)} · ${esc(h.weekLabel)}</p>
+                              <p class="text-zinc-500 font-mono tabular-nums">
+                                ${esc(h.date)} · ${h.setsCompleted} hiệp${h.cardioDistanceKm > 0 ? ` · Chạy ${h.cardioDistanceKm}km (${h.avgPaceStr || '--'}/km)` : ''}
+                              </p>
+                            </div>
+                            <div class="text-right font-mono tabular-nums shrink-0">
+                              <p class="font-bold text-emerald-600 dark:text-emerald-400">${Number(h.totalVolume).toLocaleString('vi-VN')} kg</p>
+                              <p class="${Number(h.avgRpe) > 9 ? 'text-amber-500 font-semibold' : 'text-zinc-500'}">${h.avgRpe ? `RPE ${h.avgRpe}` : h.cardioDurationMin ? `${formatMinutesToMMSS(h.cardioDurationMin)}` : '--'}</p>
+                            </div>
                           </div>
-                          <div class="text-right font-mono tabular-nums">
-                            <p class="font-bold text-emerald-600 dark:text-emerald-400">${Number(h.totalVolume).toLocaleString('vi-VN')} kg</p>
-                            <p class="${Number(h.avgRpe) > 9 ? 'text-amber-500 font-semibold' : 'text-zinc-500'}">RPE ${h.avgRpe}</p>
-                          </div>
+                          ${h.notes ? `<p class="text-[11px] text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-950/60 px-2.5 py-1.5 rounded-lg border border-zinc-200/70 dark:border-zinc-800">${esc(h.notes)}</p>` : ''}
                         </div>`
                       )
                       .join('')}
@@ -5838,6 +6432,11 @@
         const periodLabel = period === '7d' ? '7 ngày qua' : period === '30d' ? '30 ngày qua' : 'Toàn hành trình';
         const periodTag = period === '7d' ? 'BÁO CÁO TUẦN (7 NGÀY)' : period === '30d' ? 'BÁO CÁO THÁNG (30 NGÀY)' : 'BÁO CÁO TOÀN HÀNH TRÌNH';
 
+        const selectedBodyMetrics = getClientReportBodyMetrics(client);
+        const bodyComparison = getBodyMeasurementComparison(client, selectedBodyMetrics);
+        const assess = ensureClientAssessment(client);
+        const photos = assess.photos || { before: null, after: null };
+
         return {
           client,
           coach: appState.coachProfile || buildDefaultCoachProfile(),
@@ -5854,6 +6453,9 @@
           periodLabel,
           periodTag,
           reportDate: getTodayISO(),
+          selectedBodyMetrics,
+          bodyComparison,
+          photos,
         };
       }
 
@@ -5869,7 +6471,7 @@
         ];
 
         const formatOpts = [
-          { id: 'zalo-portrait', label: 'Thẻ Zalo Dọc (1080×1520)' },
+          { id: 'zalo-portrait', label: 'Thẻ Zalo Dọc (1080px)' },
           { id: 'square', label: 'Thẻ Vuông (1080×1080)' },
         ];
 
@@ -5883,6 +6485,8 @@
           { key: 'showStrength', label: 'Kỷ lục Sức mạnh 1RM (Top PR)' },
           { key: 'showReadiness', label: 'Phục hồi & Polar H10 (HRV/RHR)' },
           { key: 'showNutritionHabits', label: 'Khối lượng tập, Thói quen & TDEE' },
+          { key: 'showBodyMetrics', label: 'Bảng Số đo Hình thể (theo mục tiêu)' },
+          { key: 'showBeforeAfter', label: 'Ảnh So sánh Before & After' },
         ];
 
         return `
@@ -6134,6 +6738,67 @@
                     </div>
                   </div>
 
+                  <!-- Tùy chọn Chỉ số Hình thể theo mục tiêu & Tải nhanh ảnh Before/After -->
+                  <div class="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <label class="text-xs font-semibold">Chỉ số Vòng đo đưa vào Báo cáo (${data.selectedBodyMetrics.length} chỉ số)</label>
+                      <button type="button" onclick="setView('assessment')" class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">
+                        Cập nhật số đo →
+                      </button>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${REPORT_BODY_METRIC_PRESETS.map(
+                        (p) => `
+                        <button
+                          type="button"
+                          onclick="applyReportMetricPreset('${p.id}')"
+                          class="px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 hover:border-emerald-500 text-[11px] font-medium transition-colors"
+                        >
+                          ${esc(p.label)}
+                        </button>`
+                      ).join('')}
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                      ${BODY_MEASUREMENT_SPECS.map((spec) => {
+                        const checked = data.selectedBodyMetrics.includes(spec.id);
+                        return `
+                          <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border cursor-pointer text-[11px] transition-colors ${
+                            checked
+                              ? 'border-emerald-500/50 bg-emerald-500/10 font-semibold'
+                              : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-500'
+                          }">
+                            <input
+                              type="checkbox"
+                              ${checked ? 'checked' : ''}
+                              onchange="toggleReportBodyMetric('${spec.id}', this.checked)"
+                              class="accent-emerald-500 w-3.5 h-3.5 shrink-0"
+                            />
+                            <span class="truncate">${esc(spec.short)}</span>
+                          </label>`;
+                      }).join('')}
+                    </div>
+
+                    <!-- Tải nhanh ảnh Before / After ngay trên trang Báo cáo -->
+                    <div class="pt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span class="text-zinc-500">
+                        Ảnh Before/After:
+                        <strong class="${data.photos.before && data.photos.after ? 'text-emerald-500' : 'text-amber-500'}">
+                          ${data.photos.before && data.photos.after ? 'Đã đủ 2 ảnh' : data.photos.before || data.photos.after ? 'Có 1/2 ảnh' : 'Chưa tải ảnh'}
+                        </strong>
+                      </span>
+                      <div class="flex items-center gap-2">
+                        <label class="px-2.5 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 hover:border-emerald-500 cursor-pointer font-semibold">
+                          ${data.photos.before ? 'Đổi Before' : '+ Ảnh Before'}
+                          <input type="file" accept="image/*" onchange="handleProgressPhotoUpload(event, 'before')" class="hidden" />
+                        </label>
+                        <label class="px-2.5 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 hover:border-emerald-500 cursor-pointer font-semibold">
+                          ${data.photos.after ? 'Đổi After' : '+ Ảnh After'}
+                          <input type="file" accept="image/*" onchange="handleProgressPhotoUpload(event, 'after')" class="hidden" />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
                   ${
                     isCoach
                       ? `<div class="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
@@ -6265,6 +6930,50 @@
       }
 
       let cachedLogoImg = { src: '', img: null };
+      let cachedBeforeImg = { src: '', img: null };
+      let cachedAfterImg = { src: '', img: null };
+
+      function loadCachedReportImage(cacheObj, url, onLoaded) {
+        if (!url) {
+          cacheObj.src = '';
+          cacheObj.img = null;
+          return null;
+        }
+        if (cacheObj.src === url) {
+          return cacheObj.img;
+        }
+        const img = new Image();
+        img.onload = () => {
+          cacheObj.src = url;
+          cacheObj.img = img;
+          onLoaded();
+        };
+        img.onerror = () => {
+          cacheObj.src = url;
+          cacheObj.img = null;
+          onLoaded();
+        };
+        img.src = url;
+        return null;
+      }
+
+      function drawImageCover(ctx, img, x, y, w, h) {
+        if (!img || !img.width || !img.height) return;
+        const imgRatio = img.width / img.height;
+        const boxRatio = w / h;
+        let sx = 0;
+        let sy = 0;
+        let sw = img.width;
+        let sh = img.height;
+        if (imgRatio > boxRatio) {
+          sw = img.height * boxRatio;
+          sx = (img.width - sw) / 2;
+        } else {
+          sh = img.width / boxRatio;
+          sy = (img.height - sh) / 2;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+      }
 
       function renderBrandedReportCanvas() {
         const canvas = document.getElementById('report-zalo-canvas');
@@ -6272,29 +6981,47 @@
         const client = getActiveClient();
         const data = collectClientReportData(client, reportStudioState.period);
         const logoUrl = data.coach.logoDataUrl || '';
+        const beforeUrl = reportStudioState.showBeforeAfter ? data.photos?.before?.dataUrl || '' : '';
+        const afterUrl = reportStudioState.showBeforeAfter ? data.photos?.after?.dataUrl || '' : '';
 
-        if (logoUrl && cachedLogoImg.src !== logoUrl) {
-          const img = new Image();
-          img.onload = () => {
-            cachedLogoImg = { src: logoUrl, img };
-            drawBrandedReportCanvas(canvas, data, img);
-          };
-          img.onerror = () => {
-            cachedLogoImg = { src: logoUrl, img: null };
-            drawBrandedReportCanvas(canvas, data, null);
-          };
-          img.src = logoUrl;
-          // Vẽ khung tạm ngay lập tức trước khi ảnh load xong
-          drawBrandedReportCanvas(canvas, data, null);
-          return;
-        }
-        drawBrandedReportCanvas(canvas, data, logoUrl ? cachedLogoImg.img : null);
+        const redraw = () => {
+          const liveCanvas = document.getElementById('report-zalo-canvas');
+          if (!liveCanvas) return;
+          drawBrandedReportCanvas(
+            liveCanvas,
+            data,
+            logoUrl ? cachedLogoImg.img : null,
+            beforeUrl ? cachedBeforeImg.img : null,
+            afterUrl ? cachedAfterImg.img : null
+          );
+        };
+
+        const logoImg = loadCachedReportImage(cachedLogoImg, logoUrl, redraw);
+        const beforeImg = loadCachedReportImage(cachedBeforeImg, beforeUrl, redraw);
+        const afterImg = loadCachedReportImage(cachedAfterImg, afterUrl, redraw);
+
+        drawBrandedReportCanvas(canvas, data, logoImg, beforeImg, afterImg);
       }
 
-      function drawBrandedReportCanvas(canvas, data, logoImg) {
+      function drawBrandedReportCanvas(canvas, data, logoImg, beforeImg, afterImg) {
         const isPortrait = reportStudioState.cardFormat === 'zalo-portrait';
+        const hasBeforeAfterBlock =
+          !!reportStudioState.showBeforeAfter && !!(data.photos?.before?.dataUrl || data.photos?.after?.dataUrl);
+        const bodyRows =
+          reportStudioState.showBodyMetrics && data.bodyComparison?.rows?.length
+            ? data.bodyComparison.rows.slice(0, isPortrait ? 12 : 6)
+            : [];
+        const hasBodyBlock = bodyRows.length > 0;
+        const bodyGridRows = hasBodyBlock ? Math.ceil(bodyRows.length / 3) : 0;
+        const bodyBlockH = hasBodyBlock ? 64 + bodyGridRows * 88 + 14 : 0;
+        const baBlockH = hasBeforeAfterBlock ? (isPortrait ? 430 : 320) : 0;
+
         const W = 1080;
-        const H = isPortrait ? 1520 : 1080;
+        const baseH = isPortrait ? 1520 : 1080;
+        const extraH =
+          (hasBeforeAfterBlock ? baBlockH + 24 : 0) +
+          (hasBodyBlock ? bodyBlockH + 24 : 0);
+        const H = baseH + extraH;
         canvas.width = W;
         canvas.height = H;
 
@@ -6599,6 +7326,125 @@
           y += highlightH + 24;
         }
 
+        // 5B. KHỐI ẢNH SO SÁNH BEFORE & AFTER (NẾU BẬT & CÓ ẢNH)
+        if (hasBeforeAfterBlock) {
+          drawRoundedRect(ctx, pad, y, W - pad * 2, baBlockH, 20);
+          ctx.fillStyle = palette.surface;
+          ctx.fill();
+          ctx.strokeStyle = palette.border;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.fillStyle = accent;
+          ctx.font = `700 17px ${fontMono}`;
+          ctx.fillText('SO SÁNH HÌNH THỂ · BEFORE & AFTER', pad + 26, y + 36);
+
+          const imgGap = 20;
+          const imgW = (W - pad * 2 - 52 - imgGap) / 2;
+          const imgY = y + 54;
+          const imgH = baBlockH - 76;
+
+          [
+            { label: 'TRƯỚC (BEFORE)', photo: data.photos?.before, img: beforeImg, x: pad + 26, badgeBg: '#18181B' },
+            { label: 'SAU (AFTER)', photo: data.photos?.after, img: afterImg, x: pad + 26 + imgW + imgGap, badgeBg: accent },
+          ].forEach((slot) => {
+            drawRoundedRect(ctx, slot.x, imgY, imgW, imgH, 14);
+            ctx.fillStyle = palette.surfaceAlt;
+            ctx.fill();
+            if (slot.img) {
+              ctx.save();
+              drawRoundedRect(ctx, slot.x, imgY, imgW, imgH, 14);
+              ctx.clip();
+              drawImageCover(ctx, slot.img, slot.x, imgY, imgW, imgH);
+              ctx.restore();
+            } else {
+              ctx.fillStyle = palette.muted;
+              ctx.font = `500 18px ${fontBody}`;
+              ctx.textAlign = 'center';
+              ctx.fillText(slot.photo?.dataUrl ? 'Đang tải ảnh...' : 'Chưa cập nhật ảnh', slot.x + imgW / 2, imgY + imgH / 2);
+              ctx.textAlign = 'left';
+            }
+            ctx.strokeStyle = palette.border;
+            ctx.lineWidth = 1.5;
+            drawRoundedRect(ctx, slot.x, imgY, imgW, imgH, 14);
+            ctx.stroke();
+
+            // Nhãn góc trên ảnh
+            const badgeText = slot.photo?.date ? `${slot.label} · ${slot.photo.date}` : slot.label;
+            ctx.font = `700 14px ${fontMono}`;
+            const bw = Math.min(imgW - 24, ctx.measureText(badgeText).width + 22);
+            drawRoundedRect(ctx, slot.x + 12, imgY + 12, bw, 30, 8);
+            ctx.fillStyle = slot.badgeBg;
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillText(badgeText, slot.x + 23, imgY + 32);
+          });
+
+          y += baBlockH + 24;
+        }
+
+        // 5C. KHỐI CHỈ SỐ HÌNH THỂ THEO MỤC TIÊU (CỔ, TAY, EO, BỤNG 3 ĐIỂM, VÒNG 3, ĐÙI, BẮP CHÂN...)
+        if (hasBodyBlock) {
+          drawRoundedRect(ctx, pad, y, W - pad * 2, bodyBlockH, 20);
+          ctx.fillStyle = palette.surface;
+          ctx.fill();
+          ctx.strokeStyle = palette.border;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.fillStyle = accent;
+          ctx.font = `700 17px ${fontMono}`;
+          ctx.fillText('BIẾN ĐỔI SỐ ĐO HÌNH THỂ (THEO MỤC TIÊU)', pad + 26, y + 36);
+
+          if (data.bodyComparison.first?.date && data.bodyComparison.latest?.date) {
+            ctx.textAlign = 'right';
+            ctx.fillStyle = palette.muted;
+            ctx.font = `500 15px ${fontMono}`;
+            ctx.fillText(
+              `${data.bodyComparison.first.date} → ${data.bodyComparison.latest.date}`,
+              W - pad - 26,
+              y + 36
+            );
+            ctx.textAlign = 'left';
+          }
+
+          const cellGap = 14;
+          const cellW = (W - pad * 2 - 52 - cellGap * 2) / 3;
+          const cellH = 74;
+
+          bodyRows.forEach((r, idx) => {
+            const col = idx % 3;
+            const row = Math.floor(idx / 3);
+            const cx = pad + 26 + col * (cellW + cellGap);
+            const cy = y + 54 + row * (cellH + cellGap);
+
+            drawRoundedRect(ctx, cx, cy, cellW, cellH, 12);
+            ctx.fillStyle = palette.surfaceAlt;
+            ctx.fill();
+            ctx.strokeStyle = palette.border;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            ctx.fillStyle = palette.muted;
+            ctx.font = `600 15px ${fontBody}`;
+            ctx.fillText(r.label.slice(0, 22), cx + 14, cy + 25);
+
+            ctx.fillStyle = palette.text;
+            ctx.font = `700 22px ${fontMono}`;
+            ctx.fillText(`${r.latestVal} ${r.unit}`, cx + 14, cy + 56);
+
+            if (r.delta !== null) {
+              ctx.textAlign = 'right';
+              ctx.fillStyle = r.delta === 0 ? palette.muted : r.delta < 0 ? accent : palette.amber;
+              ctx.font = `700 16px ${fontMono}`;
+              ctx.fillText(`${r.delta > 0 ? '+' : ''}${r.delta}`, cx + cellW - 14, cy + 56);
+              ctx.textAlign = 'left';
+            }
+          });
+
+          y += bodyBlockH + 24;
+        }
+
         // 6. NHẬN XÉT RIÊNG CỦA HUẤN LUYỆN VIÊN & MỤC TIÊU TUẦN TỚI
         const footerH = 92;
         const noteBoxH = Math.max(150, H - y - footerH - 22);
@@ -6785,6 +7631,58 @@
               </div>
             </div>
 
+            ${
+              reportStudioState.showBeforeAfter && (data.photos?.before || data.photos?.after)
+                ? `<div style="border:1px solid #e4e4e7; border-radius:10px; padding:14px; margin-bottom:20px;">
+                    <h3 style="margin:0 0 12px; font-size:13px; font-weight:700;">So sánh Hình thể Trước / Sau (Before & After)</h3>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                      <div style="text-align:center;">
+                        <div style="height:220px; border:1px solid #e4e4e7; border-radius:8px; overflow:hidden; background:#f4f4f5; display:flex; align-items:center; justify-content:center;">
+                          ${data.photos?.before ? `<img src="${data.photos.before.dataUrl}" style="width:100%; height:100%; object-fit:contain;" />` : '<span style="font-size:11px; color:#71717a;">Chưa có ảnh Trước</span>'}
+                        </div>
+                        <div style="font-size:11px; font-family:'JetBrains Mono',monospace; color:#52525b; margin-top:6px;">TRƯỚC (BEFORE)${data.photos?.before?.date ? ` · ${esc(data.photos.before.date)}` : ''}</div>
+                      </div>
+                      <div style="text-align:center;">
+                        <div style="height:220px; border:1px solid #e4e4e7; border-radius:8px; overflow:hidden; background:#f4f4f5; display:flex; align-items:center; justify-content:center;">
+                          ${data.photos?.after ? `<img src="${data.photos.after.dataUrl}" style="width:100%; height:100%; object-fit:contain;" />` : '<span style="font-size:11px; color:#71717a;">Chưa có ảnh Sau</span>'}
+                        </div>
+                        <div style="font-size:11px; font-family:'JetBrains Mono',monospace; color:#52525b; margin-top:6px;">SAU (AFTER)${data.photos?.after?.date ? ` · ${esc(data.photos.after.date)}` : ''}</div>
+                      </div>
+                    </div>
+                  </div>`
+                : ''
+            }
+
+            ${
+              reportStudioState.showBodyMetrics && data.bodyComparison?.rows?.length
+                ? `<div style="border:1px solid #e4e4e7; border-radius:10px; padding:14px; margin-bottom:20px;">
+                    <h3 style="margin:0 0 10px; font-size:13px; font-weight:700;">Bảng Biến đổi Chỉ số Hình thể (Theo mục tiêu học viên)</h3>
+                    <table style="width:100%; border-collapse:collapse; font-size:12px;">
+                      <thead>
+                        <tr style="border-bottom:1px solid #e4e4e7; color:#71717a; text-align:left;">
+                          <th style="padding:5px 0;">Chỉ số đo</th>
+                          <th style="padding:5px 0; text-align:right;">Lần đo đầu</th>
+                          <th style="padding:5px 0; text-align:right;">Hiện tại</th>
+                          <th style="padding:5px 0; text-align:right;">Thay đổi</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${data.bodyComparison.rows
+                          .map(
+                            (r) => `<tr style="border-bottom:1px solid #f4f4f5;">
+                              <td style="padding:6px 0; font-weight:600;">${esc(r.label)}</td>
+                              <td style="padding:6px 0; text-align:right; font-family:'JetBrains Mono',monospace;">${r.startVal} ${esc(r.unit)}</td>
+                              <td style="padding:6px 0; text-align:right; font-family:'JetBrains Mono',monospace; font-weight:700;">${r.latestVal} ${esc(r.unit)}</td>
+                              <td style="padding:6px 0; text-align:right; font-family:'JetBrains Mono',monospace; font-weight:700; color:${accent};">${r.delta !== null ? `${r.delta > 0 ? '+' : ''}${r.delta} ${esc(r.unit)}` : '—'}</td>
+                            </tr>`
+                          )
+                          .join('')}
+                      </tbody>
+                    </table>
+                  </div>`
+                : ''
+            }
+
             <!-- Nhận xét HLV & Kế hoạch tuần tới -->
             <div style="border:1px solid #e4e4e7; border-radius:10px; padding:16px; margin-bottom:24px; background:#fafafa;">
               <h3 style="margin:0 0 8px; font-size:13px; font-weight:700; color:${accent};">NHẬN XÉT CHUYÊN MÔN CỦA HUẤN LUYỆN VIÊN</h3>
@@ -6885,6 +7783,39 @@
         renderBrandedReportCanvas();
       }
 
+      function toggleReportBodyMetric(metricKey, checked) {
+        const client = getActiveClient();
+        const current = [...getClientReportBodyMetrics(client)];
+        if (checked) {
+          if (!current.includes(metricKey)) current.push(metricKey);
+        } else {
+          const filtered = current.filter((k) => k !== metricKey);
+          if (filtered.length === 0) {
+            showToast('Giữ lại ít nhất 1 chỉ số hình thể hoặc bỏ tích mục "Bảng Số đo Hình thể".', 'warning');
+            renderMainViewport();
+            return;
+          }
+          client.reportBodyMetrics = filtered;
+          saveState();
+          renderMainViewport();
+          return;
+        }
+        client.reportBodyMetrics = current;
+        saveState();
+        renderMainViewport();
+      }
+
+      function applyReportMetricPreset(presetId) {
+        const preset = REPORT_BODY_METRIC_PRESETS.find((p) => p.id === presetId);
+        if (!preset) return;
+        const client = getActiveClient();
+        client.reportBodyMetrics = [...preset.keys];
+        reportStudioState.showBodyMetrics = true;
+        saveState();
+        showToast(`Đã chọn bộ chỉ số "${preset.label}" cho báo cáo của ${client.name}.`);
+        renderMainViewport();
+      }
+
       function updateClientReportText(field, val) {
         const client = getActiveClient();
         client[field] = val;
@@ -6937,10 +7868,17 @@
 
       function buildZaloSummaryText(data) {
         const topPr = data.prs[0];
+        const bodyLines =
+          reportStudioState.showBodyMetrics && data.bodyComparison?.rows?.length
+            ? `📏 Số đo hình thể: ${data.bodyComparison.rows
+                .map((r) => `${r.short} ${r.latestVal}${r.unit}${r.delta !== null ? ` (${r.delta > 0 ? '+' : ''}${r.delta}${r.unit})` : ''}`)
+                .join(' · ')}`
+            : '';
         return [
           `📊 ${data.coach.brandName.toUpperCase()} — ${data.periodTag}`,
           `👤 Học viên: ${data.client.name} (NASM OPT GĐ ${data.phase.id})`,
           `🔥 Đốt năng lượng: ${data.fb.totalKcal.toLocaleString('vi-VN')} kcal ≈ ${formatFatAmount(data.fb.totalFatGrams)} mỡ (${data.fb.goalPct}% mục tiêu ${data.fb.targetGoalKg} kg)`,
+          bodyLines,
           topPr ? `🏆 Kỷ lục 1RM đỉnh: ${topPr.exerciseName} — ${topPr.bestE1rm} kg` : '',
           `❤️ Sẵn sàng & Phục hồi: ${data.readiness.score}% (HRV ${data.readiness.latest?.hrv ?? '--'}ms · Ngủ ${data.readiness.latest?.sleepHours ?? '--'}h)`,
           `✅ Tuân thủ thói quen: ${data.client.habits.weeklyPct}% (chuỗi ${data.client.habits.streak} ngày) · Mục tiêu ăn ${data.meta.targetCalories} kcal`,
@@ -7066,29 +8004,32 @@
         const client = getActiveClient();
         const a = ensureClientAssessment(client);
         const date = document.getElementById('bm-date')?.value || getTodayISO();
-        const weight = parseFloat(document.getElementById('bm-weight')?.value);
-        const bodyFatRaw = document.getElementById('bm-bf')?.value;
-        const bodyFat = bodyFatRaw !== '' && bodyFatRaw !== undefined ? parseFloat(bodyFatRaw) : null;
-        const waist = parseFloat(document.getElementById('bm-waist')?.value);
-        const hip = parseFloat(document.getElementById('bm-hip')?.value);
-        const chest = parseFloat(document.getElementById('bm-chest')?.value);
-        const arm = parseFloat(document.getElementById('bm-arm')?.value);
-        const thigh = parseFloat(document.getElementById('bm-thigh')?.value);
-
-        if (!Number.isFinite(weight) || weight <= 0) {
+        const readNum = (id) => {
+          const raw = document.getElementById(id)?.value;
+          if (raw === '' || raw === undefined || raw === null) return null;
+          const v = parseFloat(raw);
+          return Number.isFinite(v) ? Number(v.toFixed(1)) : null;
+        };
+        const weight = readNum('bm-weight');
+        if (!weight || weight <= 0) {
           showToast('Vui lòng nhập cân nặng hợp lệ (kg).', 'warning');
           return;
         }
         const rec = {
           id: 'bm-' + Date.now(),
           date,
-          weight: Number(weight.toFixed(1)),
-          bodyFat: Number.isFinite(bodyFat) ? Number(bodyFat.toFixed(1)) : null,
-          waist: Number.isFinite(waist) ? Number(waist.toFixed(1)) : null,
-          hip: Number.isFinite(hip) ? Number(hip.toFixed(1)) : null,
-          chest: Number.isFinite(chest) ? Number(chest.toFixed(1)) : null,
-          arm: Number.isFinite(arm) ? Number(arm.toFixed(1)) : null,
-          thigh: Number.isFinite(thigh) ? Number(thigh.toFixed(1)) : null,
+          weight,
+          bodyFat: readNum('bm-bf'),
+          neck: readNum('bm-neck'),
+          chest: readNum('bm-chest'),
+          arm: readNum('bm-arm'),
+          waist: readNum('bm-waist'),
+          abUpper: readNum('bm-ab-upper'),
+          abMid: readNum('bm-ab-mid'),
+          abLower: readNum('bm-ab-lower'),
+          hip: readNum('bm-hip'),
+          thigh: readNum('bm-thigh'),
+          calf: readNum('bm-calf'),
         };
         a.measurements.push(rec);
         a.measurements.sort((x, y) => String(x.date).localeCompare(String(y.date)));
@@ -7098,7 +8039,7 @@
           if (latest.bodyFat !== null) client.bodyFat = latest.bodyFat;
         }
         saveState();
-        showToast(`Đã lưu số đo hình thể ngày ${date} (${rec.weight} kg).`);
+        showToast(`Đã lưu đủ 12 chỉ số hình thể ngày ${date} (${rec.weight} kg) vào bộ nhớ máy tính.`);
         renderMainViewport();
       }
 
@@ -7111,6 +8052,20 @@
         renderMainViewport();
       }
 
+      function setPhotoCompareMode(mode) {
+        assessmentViewState.photoCompareMode = mode === 'slider' ? 'slider' : 'side';
+        renderMainViewport();
+      }
+
+      function updatePhotoCompareSlider(val) {
+        const pct = Math.max(5, Math.min(95, Number(val) || 50));
+        assessmentViewState.compareSliderPct = pct;
+        const clipEl = document.getElementById('ba-slider-before-clip');
+        const lineEl = document.getElementById('ba-slider-divider');
+        if (clipEl) clipEl.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+        if (lineEl) lineEl.style.left = `${pct}%`;
+      }
+
       function handleProgressPhotoUpload(e, slot) {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -7118,7 +8073,7 @@
         reader.onload = (ev) => {
           const img = new Image();
           img.onload = () => {
-            const maxDim = 520;
+            const maxDim = 600;
             let w = img.width;
             let h = img.height;
             if (w > maxDim || h > maxDim) {
@@ -7136,11 +8091,12 @@
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, w, h);
             const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+            const approxKb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
             const client = getActiveClient();
             const a = ensureClientAssessment(client);
-            a.photos[slot] = { dataUrl, date: getTodayISO() };
+            a.photos[slot] = { dataUrl, date: getTodayISO(), sizeKb: approxKb };
             saveState();
-            showToast(`Đã lưu ảnh tiến độ (${slot === 'before' ? 'Trước' : 'Sau'}) được nén tối ưu.`);
+            showToast(`Đã nén gọn ảnh ${slot === 'before' ? 'Trước (Before)' : 'Sau (After)'} còn ~${approxKb} KB và lưu an toàn.`);
             renderMainViewport();
           };
           img.src = String(ev.target.result);
@@ -7457,16 +8413,22 @@
                         measurements.length
                           ? `
                             <div class="overflow-x-auto border-t border-zinc-200 dark:border-zinc-800 pt-3">
-                              <table class="w-full text-left text-xs font-mono tabular-nums">
+                              <table class="w-full text-left text-xs font-mono tabular-nums whitespace-nowrap">
                                 <thead>
                                   <tr class="text-zinc-500 border-b border-zinc-200 dark:border-zinc-800">
                                     <th class="py-2 pr-3 font-sans font-semibold">Ngày</th>
-                                    <th class="py-2 px-2">Cân (kg)</th>
-                                    <th class="py-2 px-2">Mỡ (%)</th>
-                                    <th class="py-2 px-2">Eo (cm)</th>
-                                    <th class="py-2 px-2">Hông</th>
+                                    <th class="py-2 px-2">Cân</th>
+                                    <th class="py-2 px-2">Mỡ%</th>
+                                    <th class="py-2 px-2">Cổ</th>
                                     <th class="py-2 px-2">Ngực</th>
-                                    <th class="py-2 px-2">Tay / Đùi</th>
+                                    <th class="py-2 px-2">Tay</th>
+                                    <th class="py-2 px-2 text-emerald-500">Eo</th>
+                                    <th class="py-2 px-2">B.Trên</th>
+                                    <th class="py-2 px-2">B.Ngang</th>
+                                    <th class="py-2 px-2">B.Dưới</th>
+                                    <th class="py-2 px-2">Vòng 3</th>
+                                    <th class="py-2 px-2">Đùi</th>
+                                    <th class="py-2 px-2">B.Chân</th>
                                     <th class="py-2 pl-2 text-right font-sans">Xóa</th>
                                   </tr>
                                 </thead>
@@ -7478,11 +8440,17 @@
                                     <tr>
                                       <td class="py-2 pr-3">${esc(m.date)}</td>
                                       <td class="py-2 px-2 font-semibold">${m.weight}</td>
-                                      <td class="py-2 px-2">${m.bodyFat !== null && m.bodyFat !== undefined ? m.bodyFat + '%' : '--'}</td>
-                                      <td class="py-2 px-2 text-emerald-500 font-semibold">${m.waist ?? '--'}</td>
-                                      <td class="py-2 px-2">${m.hip ?? '--'}</td>
+                                      <td class="py-2 px-2">${m.bodyFat ?? '--'}</td>
+                                      <td class="py-2 px-2">${m.neck ?? '--'}</td>
                                       <td class="py-2 px-2">${m.chest ?? '--'}</td>
-                                      <td class="py-2 px-2">${m.arm ?? '--'} / ${m.thigh ?? '--'}</td>
+                                      <td class="py-2 px-2">${m.arm ?? '--'}</td>
+                                      <td class="py-2 px-2 text-emerald-500 font-semibold">${m.waist ?? '--'}</td>
+                                      <td class="py-2 px-2">${m.abUpper ?? '--'}</td>
+                                      <td class="py-2 px-2">${m.abMid ?? '--'}</td>
+                                      <td class="py-2 px-2">${m.abLower ?? '--'}</td>
+                                      <td class="py-2 px-2">${m.hip ?? '--'}</td>
+                                      <td class="py-2 px-2">${m.thigh ?? '--'}</td>
+                                      <td class="py-2 px-2">${m.calf ?? '--'}</td>
                                       <td class="py-2 pl-2 text-right">
                                         <button type="button" onclick="deleteBodyMeasurement('${m.id}')" class="text-zinc-400 hover:text-red-500 p-1" title="Xóa bản ghi">
                                           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
@@ -7501,47 +8469,82 @@
                     </div>
 
                     <div class="xl:col-span-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
-                      <h3 class="text-sm font-bold mb-1">Cập nhật Số đo Hình thể</h3>
-                      <p class="text-xs text-zinc-500 mb-4">Cân nặng và % mỡ mới nhất sẽ tự động đồng bộ vào hồ sơ TDEE & Báo cáo.</p>
+                      <h3 class="text-sm font-bold mb-1">Cập nhật Số đo Hình thể (12 chỉ số chuẩn)</h3>
+                      <p class="text-xs text-zinc-500 mb-4">Nhập các vùng cần theo dõi (có thể bỏ trống vùng không cần). Bạn có thể chọn lọc chỉ số đưa lên Báo cáo PDF & Zalo.</p>
                       <form onsubmit="handleAddBodyMeasurement(event)" class="space-y-3 text-xs">
-                        <div class="grid grid-cols-2 gap-3">
+                        <div class="grid grid-cols-3 gap-2.5">
                           <div>
                             <label class="block font-semibold text-zinc-500 mb-1">Ngày đo</label>
-                            <input id="bm-date" type="date" value="${getTodayISO()}" required class="w-full h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 font-mono" />
+                            <input id="bm-date" type="date" value="${getTodayISO()}" required class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2 font-mono" />
                           </div>
                           <div>
-                            <label class="block font-semibold text-zinc-500 mb-1">Cân nặng (kg) *</label>
-                            <input id="bm-weight" type="number" step="0.1" min="25" max="250" value="${latestM ? latestM.weight : client.weight}" required class="w-full h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 font-mono" />
+                            <label class="block font-semibold text-zinc-500 mb-1">Cân (kg) *</label>
+                            <input id="bm-weight" type="number" step="0.1" min="25" max="250" value="${latestM ? latestM.weight : client.weight}" required class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2.5 font-mono" />
                           </div>
-                        </div>
-                        <div class="grid grid-cols-3 gap-3">
                           <div>
                             <label class="block font-semibold text-zinc-500 mb-1">% Mỡ</label>
-                            <input id="bm-bf" type="number" step="0.1" min="3" max="60" value="${latestM?.bodyFat ?? client.bodyFat ?? ''}" placeholder="16.5" class="w-full h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 font-mono" />
-                          </div>
-                          <div>
-                            <label class="block font-semibold text-zinc-500 mb-1">Eo (cm)</label>
-                            <input id="bm-waist" type="number" step="0.1" value="${latestM?.waist ?? ''}" placeholder="82.0" class="w-full h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 font-mono" />
-                          </div>
-                          <div>
-                            <label class="block font-semibold text-zinc-500 mb-1">Hông (cm)</label>
-                            <input id="bm-hip" type="number" step="0.1" value="${latestM?.hip ?? ''}" placeholder="96.0" class="w-full h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 font-mono" />
+                            <input id="bm-bf" type="number" step="0.1" min="3" max="60" value="${latestM?.bodyFat ?? client.bodyFat ?? ''}" placeholder="16.5" class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2.5 font-mono" />
                           </div>
                         </div>
-                        <div class="grid grid-cols-3 gap-3">
-                          <div>
-                            <label class="block font-semibold text-zinc-500 mb-1">Ngực (cm)</label>
-                            <input id="bm-chest" type="number" step="0.1" value="${latestM?.chest ?? ''}" placeholder="100" class="w-full h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 font-mono" />
-                          </div>
-                          <div>
-                            <label class="block font-semibold text-zinc-500 mb-1">Bắp tay (cm)</label>
-                            <input id="bm-arm" type="number" step="0.1" value="${latestM?.arm ?? ''}" placeholder="35.5" class="w-full h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 font-mono" />
-                          </div>
-                          <div>
-                            <label class="block font-semibold text-zinc-500 mb-1">Đùi (cm)</label>
-                            <input id="bm-thigh" type="number" step="0.1" value="${latestM?.thigh ?? ''}" placeholder="57.5" class="w-full h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 font-mono" />
+
+                        <div class="pt-1 border-t border-zinc-100 dark:border-zinc-800">
+                          <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Thân trên (cm)</div>
+                          <div class="grid grid-cols-3 gap-2.5">
+                            <div>
+                              <label class="block font-semibold text-zinc-500 mb-1">Vòng cổ</label>
+                              <input id="bm-neck" type="number" step="0.1" value="${latestM?.neck ?? ''}" placeholder="37.5" class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2.5 font-mono" />
+                            </div>
+                            <div>
+                              <label class="block font-semibold text-zinc-500 mb-1">Vòng ngực</label>
+                              <input id="bm-chest" type="number" step="0.1" value="${latestM?.chest ?? ''}" placeholder="100" class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2.5 font-mono" />
+                            </div>
+                            <div>
+                              <label class="block font-semibold text-zinc-500 mb-1">Bắp tay</label>
+                              <input id="bm-arm" type="number" step="0.1" value="${latestM?.arm ?? ''}" placeholder="35.5" class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2.5 font-mono" />
+                            </div>
                           </div>
                         </div>
+
+                        <div class="pt-1 border-t border-zinc-100 dark:border-zinc-800">
+                          <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Vòng Eo & Bụng 3 điểm (cm)</div>
+                          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <div>
+                              <label class="block font-semibold text-zinc-500 mb-1">Vòng eo</label>
+                              <input id="bm-waist" type="number" step="0.1" value="${latestM?.waist ?? ''}" placeholder="82.0" class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2 font-mono" />
+                            </div>
+                            <div>
+                              <label class="block font-semibold text-zinc-500 mb-1">Trên rốn</label>
+                              <input id="bm-ab-upper" type="number" step="0.1" value="${latestM?.abUpper ?? ''}" placeholder="83.0" class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2 font-mono" />
+                            </div>
+                            <div>
+                              <label class="block font-semibold text-zinc-500 mb-1">Ngang rốn</label>
+                              <input id="bm-ab-mid" type="number" step="0.1" value="${latestM?.abMid ?? ''}" placeholder="84.5" class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2 font-mono" />
+                            </div>
+                            <div>
+                              <label class="block font-semibold text-zinc-500 mb-1">Dưới rốn</label>
+                              <input id="bm-ab-lower" type="number" step="0.1" value="${latestM?.abLower ?? ''}" placeholder="86.0" class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2 font-mono" />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div class="pt-1 border-t border-zinc-100 dark:border-zinc-800">
+                          <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Thân dưới (cm)</div>
+                          <div class="grid grid-cols-3 gap-2.5">
+                            <div>
+                              <label class="block font-semibold text-zinc-500 mb-1">Vòng 3</label>
+                              <input id="bm-hip" type="number" step="0.1" value="${latestM?.hip ?? ''}" placeholder="96.0" class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2.5 font-mono" />
+                            </div>
+                            <div>
+                              <label class="block font-semibold text-zinc-500 mb-1">Bắp đùi</label>
+                              <input id="bm-thigh" type="number" step="0.1" value="${latestM?.thigh ?? ''}" placeholder="57.5" class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2.5 font-mono" />
+                            </div>
+                            <div>
+                              <label class="block font-semibold text-zinc-500 mb-1">Bắp chân</label>
+                              <input id="bm-calf" type="number" step="0.1" value="${latestM?.calf ?? ''}" placeholder="37.5" class="w-full h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2.5 font-mono" />
+                            </div>
+                          </div>
+                        </div>
+
                         <button type="submit" class="w-full h-10 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-zinc-950 font-bold text-xs flex items-center justify-center gap-2">
                           <i data-lucide="plus" class="w-4 h-4"></i>
                           <span>Lưu bản ghi số đo</span>
@@ -7550,47 +8553,102 @@
                     </div>
                   </div>
 
-                  <!-- Ảnh So sánh Trước / Sau -->
-                  <div class="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                  <!-- Ảnh So sánh Trước / Sau (Song song + Thanh kéo Slider) -->
+                  <div class="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-4">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
                       <div>
                         <h3 class="text-sm font-bold">Ảnh So sánh Tiến độ Hình thể (Before / After)</h3>
-                        <p class="text-xs text-zinc-500 mt-0.5">Ảnh được nén tự động ngay trên thiết bị (không gửi lên máy chủ ngoài) để lưu gọn nhẹ trong bộ nhớ trình duyệt.</p>
+                        <p class="text-xs text-zinc-500 mt-0.5">Ảnh tự động nén siêu nhẹ (~35–55 KB/ảnh), lưu trong <strong>IndexedDB</strong> & tự đồng bộ ra file trên ổ cứng laptop mà không làm nặng máy.</p>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        ${
+                          a.photos?.before && a.photos?.after
+                            ? `<div class="inline-flex p-0.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 text-[11px] font-semibold">
+                                <button type="button" onclick="setPhotoCompareMode('side')" class="px-2.5 py-1.5 rounded-md ${assessmentViewState.photoCompareMode !== 'slider' ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-sm' : 'text-zinc-500'}">Song song</button>
+                                <button type="button" onclick="setPhotoCompareMode('slider')" class="px-2.5 py-1.5 rounded-md ${assessmentViewState.photoCompareMode === 'slider' ? 'bg-emerald-500 text-zinc-950 font-bold' : 'text-zinc-500'}">Thanh kéo so sánh</button>
+                              </div>`
+                            : ''
+                        }
+                        <button type="button" onclick="setView('reports')" class="h-8 px-3 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-500/25">
+                          Đưa vào Báo cáo PDF & Zalo →
+                        </button>
+                        <button type="button" onclick="setView('storage')" class="h-8 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                          Lưu lên Laptop
+                        </button>
                       </div>
                     </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      ${['before', 'after']
-                        .map((slot) => {
-                          const photo = a.photos?.[slot] || null;
-                          const label = slot === 'before' ? 'Ảnh Đầu vào (Before)' : 'Ảnh Hiện tại (After)';
-                          return `
-                            <div class="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 p-4 flex flex-col gap-3">
-                              <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold">${label}</span>
-                                <div class="flex items-center gap-2">
-                                  ${photo ? `<span class="text-[11px] font-mono text-zinc-500">${esc(photo.date)}</span>` : ''}
-                                  ${
-                                    photo
-                                      ? `<button type="button" onclick="removeProgressPhoto('${slot}')" class="text-xs text-red-500 hover:underline font-medium">Gỡ ảnh</button>`
-                                      : ''
-                                  }
-                                </div>
-                              </div>
-                              ${
-                                photo
-                                  ? `<div class="aspect-[4/5] max-h-80 w-full rounded-lg overflow-hidden bg-zinc-900 flex items-center justify-center"><img src="${photo.dataUrl}" alt="${label}" class="w-full h-full object-contain" /></div>`
-                                  : `<label class="aspect-[4/5] max-h-64 w-full rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 hover:border-emerald-500 flex flex-col items-center justify-center gap-2 cursor-pointer text-zinc-500 hover:text-emerald-500 transition-colors">
-                                      <i data-lucide="camera" class="w-6 h-6"></i>
-                                      <span class="text-xs font-semibold">Tải lên ${label}</span>
-                                      <span class="text-[11px] text-zinc-400">JPG / PNG · Tự động nén 520px</span>
-                                      <input type="file" accept="image/*" onchange="handleProgressPhotoUpload(event, '${slot}')" class="hidden" />
-                                    </label>`
-                              }
+
+                    ${
+                      assessmentViewState.photoCompareMode === 'slider' && a.photos?.before && a.photos?.after
+                        ? `
+                          <div class="max-w-lg mx-auto space-y-3">
+                            <div class="relative aspect-[4/5] w-full rounded-xl overflow-hidden bg-zinc-950 border border-zinc-200 dark:border-zinc-800 select-none">
+                              <img src="${a.photos.after.dataUrl}" alt="After" class="absolute inset-0 w-full h-full object-contain" />
+                              <img
+                                id="ba-slider-before-clip"
+                                src="${a.photos.before.dataUrl}"
+                                alt="Before"
+                                class="absolute inset-0 w-full h-full object-contain"
+                                style="clip-path: inset(0 ${100 - (assessmentViewState.compareSliderPct || 50)}% 0 0);"
+                              />
+                              <div
+                                id="ba-slider-divider"
+                                class="absolute top-0 bottom-0 w-0.5 bg-emerald-400 pointer-events-none"
+                                style="left: ${assessmentViewState.compareSliderPct || 50}%;"
+                              ></div>
+                              <span class="absolute top-3 left-3 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-mono font-bold">TRƯỚC · ${esc(a.photos.before.date)}</span>
+                              <span class="absolute top-3 right-3 px-2 py-0.5 rounded bg-emerald-500 text-zinc-950 text-[10px] font-mono font-bold">SAU · ${esc(a.photos.after.date)}</span>
                             </div>
-                          `;
-                        })
-                        .join('')}
-                    </div>
+                            <div class="flex items-center gap-3 text-xs">
+                              <span class="font-mono text-zinc-500 shrink-0">Trước</span>
+                              <input
+                                type="range"
+                                min="5"
+                                max="95"
+                                value="${assessmentViewState.compareSliderPct || 50}"
+                                oninput="updatePhotoCompareSlider(this.value)"
+                                class="w-full accent-emerald-500 cursor-ew-resize"
+                              />
+                              <span class="font-mono text-emerald-500 font-bold shrink-0">Sau</span>
+                            </div>
+                          </div>
+                        `
+                        : `
+                          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            ${['before', 'after']
+                              .map((slot) => {
+                                const photo = a.photos?.[slot] || null;
+                                const label = slot === 'before' ? 'Ảnh Đầu vào (Before)' : 'Ảnh Hiện tại (After)';
+                                return `
+                                  <div class="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 p-4 flex flex-col gap-3">
+                                    <div class="flex items-center justify-between gap-2">
+                                      <span class="text-xs font-bold">${label}</span>
+                                      <div class="flex items-center gap-2">
+                                        ${photo ? `<span class="text-[11px] font-mono text-zinc-500">${esc(photo.date)}${photo.sizeKb ? ` · ~${photo.sizeKb}KB` : ''}</span>` : ''}
+                                        ${
+                                          photo
+                                            ? `<button type="button" onclick="removeProgressPhoto('${slot}')" class="text-xs text-red-500 hover:underline font-medium">Gỡ ảnh</button>`
+                                            : ''
+                                        }
+                                      </div>
+                                    </div>
+                                    ${
+                                      photo
+                                        ? `<div class="aspect-[4/5] max-h-80 w-full rounded-lg overflow-hidden bg-zinc-900 flex items-center justify-center"><img src="${photo.dataUrl}" alt="${label}" class="w-full h-full object-contain" /></div>`
+                                        : `<label class="aspect-[4/5] max-h-64 w-full rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 hover:border-emerald-500 flex flex-col items-center justify-center gap-2 cursor-pointer text-zinc-500 hover:text-emerald-500 transition-colors">
+                                            <i data-lucide="camera" class="w-6 h-6"></i>
+                                            <span class="text-xs font-semibold">Tải lên ${label}</span>
+                                            <span class="text-[11px] text-zinc-400">JPG / PNG · Tự động nén siêu nhẹ (~45 KB)</span>
+                                            <input type="file" accept="image/*" onchange="handleProgressPhotoUpload(event, '${slot}')" class="hidden" />
+                                          </label>`
+                                    }
+                                  </div>
+                                `;
+                              })
+                              .join('')}
+                          </div>
+                        `
+                    }
                   </div>
                 `
                 : `
@@ -9185,23 +10243,131 @@
 
       function syncDraftWithSession(client, sess) {
         if (!sess) return;
+        const draft = ensureWorkoutDraftMeta(client);
         sess.items.forEach((item) => {
+          const ex = getExerciseById(item.exerciseId);
+          const mode = getExerciseLogMode(client, item, ex);
           const defaultReps = parseInt(String(item.reps), 10) || 10;
-          const existing = client.currentWorkoutDraft.logs[item.uid];
+          const defaultDurMin = mode === 'cardio' ? parseInt(String(item.reps), 10) || 30 : 30;
+          const existing = draft.logs[item.uid];
           if (!existing || !Array.isArray(existing)) {
-            client.currentWorkoutDraft.logs[item.uid] = Array.from({ length: item.sets }, () => ({
-              weight: 20,
+            draft.logs[item.uid] = Array.from({ length: item.sets }, () => ({
+              weight: mode === 'weighted' ? 20 : 0,
+              extraWeight: 0,
               reps: defaultReps,
               rpe: item.targetRpe || 7.5,
+              durationMin: defaultDurMin,
+              durationStr: formatMinutesToMMSS(defaultDurMin),
+              distanceKm: Number((defaultDurMin / 6).toFixed(2)),
+              paceStr: '6:00',
               done: false,
             }));
           } else if (existing.length < item.sets) {
             while (existing.length < item.sets) {
-              const last = existing[existing.length - 1] || { weight: 20, reps: defaultReps, rpe: item.targetRpe || 7.5 };
-              existing.push({ weight: last.weight, reps: last.reps, rpe: last.rpe, done: false });
+              const last = existing[existing.length - 1] || {
+                weight: 20,
+                extraWeight: 0,
+                reps: defaultReps,
+                rpe: item.targetRpe || 7.5,
+                durationMin: defaultDurMin,
+                durationStr: formatMinutesToMMSS(defaultDurMin),
+                distanceKm: Number((defaultDurMin / 6).toFixed(2)),
+                paceStr: '6:00',
+              };
+              existing.push({ ...last, done: false });
             }
           }
         });
+      }
+
+      function setExerciseLogMode(uid, mode) {
+        const client = getActiveClient();
+        const draft = ensureWorkoutDraftMeta(client);
+        draft.modes[uid] = mode;
+        const rows = draft.logs[uid] || [];
+        rows.forEach((r) => {
+          if (mode === 'cardio') {
+            if (!r.durationStr) r.durationStr = formatMinutesToMMSS(r.durationMin || 30);
+            if (!r.durationMin) r.durationMin = parseDurationToMinutes(r.durationStr);
+            if (r.distanceKm === undefined || r.distanceKm === null) r.distanceKm = Number((r.durationMin / 6).toFixed(2));
+            if (!r.paceStr) r.paceStr = r.distanceKm > 0 ? formatPaceMinPerKm(r.durationMin / r.distanceKm) : '6:00';
+          } else if (mode === 'bdw') {
+            if (r.extraWeight === undefined) r.extraWeight = 0;
+          }
+        });
+        saveState();
+        renderMainViewport();
+      }
+
+      function setBdwUnit(uid, unit) {
+        const client = getActiveClient();
+        const draft = ensureWorkoutDraftMeta(client);
+        draft.bdwUnits[uid] = unit === 'sec' ? 'sec' : 'reps';
+        saveState();
+        renderMainViewport();
+      }
+
+      function updateCardioSet(uid, setIdx, field, rawVal) {
+        const client = getActiveClient();
+        const draft = ensureWorkoutDraftMeta(client);
+        const row = draft.logs[uid]?.[setIdx];
+        if (!row) return;
+
+        let durMin = parseDurationToMinutes(row.durationStr || row.durationMin || 30);
+        let distKm = Math.max(0, Number(row.distanceKm) || 0);
+        let paceMin = parseDurationToMinutes(row.paceStr || '6:00');
+
+        if (field === 'duration') {
+          durMin = parseDurationToMinutes(rawVal);
+          row.durationMin = durMin;
+          row.durationStr = formatMinutesToMMSS(durMin);
+          if (distKm > 0 && durMin > 0) {
+            paceMin = durMin / distKm;
+            row.paceStr = formatPaceMinPerKm(paceMin);
+          } else if (paceMin > 0 && durMin > 0) {
+            distKm = Number((durMin / paceMin).toFixed(2));
+            row.distanceKm = distKm;
+          }
+        } else if (field === 'distance') {
+          distKm = Math.max(0, parseFloat(String(rawVal).replace(',', '.')) || 0);
+          row.distanceKm = Number(distKm.toFixed(2));
+          if (durMin > 0 && distKm > 0) {
+            paceMin = durMin / distKm;
+            row.paceStr = formatPaceMinPerKm(paceMin);
+          } else if (paceMin > 0 && distKm > 0) {
+            durMin = distKm * paceMin;
+            row.durationMin = durMin;
+            row.durationStr = formatMinutesToMMSS(durMin);
+          }
+        } else if (field === 'pace') {
+          paceMin = parseDurationToMinutes(rawVal);
+          row.paceStr = paceMin > 0 ? formatPaceMinPerKm(paceMin) : '6:00';
+          if (durMin > 0 && paceMin > 0) {
+            distKm = Number((durMin / paceMin).toFixed(2));
+            row.distanceKm = distKm;
+          } else if (distKm > 0 && paceMin > 0) {
+            durMin = distKm * paceMin;
+            row.durationMin = durMin;
+            row.durationStr = formatMinutesToMMSS(durMin);
+          }
+        }
+
+        saveState();
+        renderMainViewport();
+      }
+
+      function updateExerciseNote(uid, val) {
+        const client = getActiveClient();
+        const draft = ensureWorkoutDraftMeta(client);
+        draft.notes[uid] = String(val || '').trim();
+        saveState();
+      }
+
+      function updateSessionNote(val) {
+        const client = getActiveClient();
+        const draft = ensureWorkoutDraftMeta(client);
+        draft.sessionNote = String(val || '');
+        saveState();
       }
 
       function loadSessionIntoLogger(sessionId) {
@@ -9251,34 +10417,35 @@
         row.done = !row.done;
 
         let newPRResult = null;
-        if (row.done && Number(row.weight) > 0 && Number(row.reps) >= 1) {
-          const sess =
-            client.program.sessions.find((s) => s.id === client.currentWorkoutDraft.sessionId) ||
-            client.program.sessions[0];
-          const item = sess?.items.find((i) => i.uid === uid);
-          if (item) {
-            const prevPR = getBestExercisePR(client, item.exerciseId);
-            const setCalc = calculate1RM(row.weight, row.reps);
-            if (prevPR && setCalc.estimated > prevPR.bestE1rm) {
-              const res = recordExercisePR(client, {
-                exerciseId: item.exerciseId,
-                weight: row.weight,
-                reps: row.reps,
-                rpe: row.rpe,
-                source: 'workout',
-              });
-              if (res.isNewPR) newPRResult = res;
-            } else if (!prevPR) {
-              const res = recordExercisePR(client, {
-                exerciseId: item.exerciseId,
-                weight: row.weight,
-                reps: row.reps,
-                rpe: row.rpe,
-                source: 'workout',
-              });
-              if (res.recorded) {
-                showToast(`Đã lập mốc 1RM đầu tiên cho ${exName}: ${res.newBest} kg.`);
-              }
+        const sess =
+          client.program.sessions.find((s) => s.id === client.currentWorkoutDraft.sessionId) ||
+          client.program.sessions[0];
+        const item = sess?.items.find((i) => i.uid === uid);
+        const ex = item ? getExerciseById(item.exerciseId) : null;
+        const mode = item ? getExerciseLogMode(client, item, ex) : 'weighted';
+
+        if (mode === 'weighted' && row.done && Number(row.weight) > 0 && Number(row.reps) >= 1 && item) {
+          const prevPR = getBestExercisePR(client, item.exerciseId);
+          const setCalc = calculate1RM(row.weight, row.reps);
+          if (prevPR && setCalc.estimated > prevPR.bestE1rm) {
+            const res = recordExercisePR(client, {
+              exerciseId: item.exerciseId,
+              weight: row.weight,
+              reps: row.reps,
+              rpe: row.rpe,
+              source: 'workout',
+            });
+            if (res.isNewPR) newPRResult = res;
+          } else if (!prevPR) {
+            const res = recordExercisePR(client, {
+              exerciseId: item.exerciseId,
+              weight: row.weight,
+              reps: row.reps,
+              rpe: row.rpe,
+              source: 'workout',
+            });
+            if (res.recorded) {
+              showToast(`Đã lập mốc 1RM đầu tiên cho ${exName}: ${res.newBest} kg.`);
             }
           }
         }
@@ -9296,10 +10463,20 @@
 
       function addWorkoutSet(uid) {
         const client = getActiveClient();
-        const rows = client.currentWorkoutDraft.logs[uid] || [];
-        const last = rows[rows.length - 1] || { weight: 20, reps: 10, rpe: 7.5 };
-        rows.push({ weight: last.weight, reps: last.reps, rpe: last.rpe, done: false });
-        client.currentWorkoutDraft.logs[uid] = rows;
+        const draft = ensureWorkoutDraftMeta(client);
+        const rows = draft.logs[uid] || [];
+        const last = rows[rows.length - 1] || {
+          weight: 20,
+          extraWeight: 0,
+          reps: 10,
+          rpe: 7.5,
+          durationMin: 30,
+          durationStr: '30:00',
+          distanceKm: 5,
+          paceStr: '6:00',
+        };
+        rows.push({ ...last, done: false });
+        draft.logs[uid] = rows;
         saveState();
         renderMainViewport();
       }
@@ -9319,9 +10496,14 @@
         const sess = client.program.sessions.find((s) => s.id === client.currentWorkoutDraft.sessionId);
         if (!sess) return;
         sess.items.forEach((item) => {
+          const ex = getExerciseById(item.exerciseId);
+          const mode = getExerciseLogMode(client, item, ex);
+          if (mode === 'cardio') return;
           const rows = client.currentWorkoutDraft.logs[item.uid] || [];
           rows.forEach((r) => {
-            r.weight = Math.round((r.weight * 0.8) * 2) / 2;
+            if (mode === 'weighted') {
+              r.weight = Math.round((r.weight * 0.8) * 2) / 2;
+            }
             r.rpe = Math.min(r.rpe, 7);
           });
         });
@@ -9332,18 +10514,26 @@
 
       function finishAndSaveWorkout() {
         const client = getActiveClient();
+        const draft = ensureWorkoutDraftMeta(client);
         const stats = calculateCurrentWorkoutVolume(client);
-        const sess = client.program.sessions.find((s) => s.id === client.currentWorkoutDraft.sessionId);
+        const sess = client.program.sessions.find((s) => s.id === draft.sessionId);
         if (stats.doneSets === 0) {
           showToast('Hãy đánh dấu hoàn thành ít nhất 1 hiệp trước khi lưu.', 'warning');
           return;
         }
 
-        // Quét các hiệp đã hoàn thành để tự động cập nhật 1RM & phát hiện Kỷ lục Cá nhân mới
+        // Quét các hiệp tạ (weighted) đã hoàn thành để tự động cập nhật 1RM & phát hiện PR mới
         const brokenPRs = [];
+        const collectedNotes = [];
         if (sess) {
           sess.items.forEach((item) => {
-            const rows = (client.currentWorkoutDraft.logs[item.uid] || []).filter(
+            const ex = getExerciseById(item.exerciseId);
+            const mode = getExerciseLogMode(client, item, ex);
+            if (draft.notes[item.uid]) {
+              collectedNotes.push(`${ex ? ex.name : 'Bài tập'}: ${draft.notes[item.uid]}`);
+            }
+            if (mode !== 'weighted') return;
+            const rows = (draft.logs[item.uid] || []).filter(
               (r) => r.done && Number(r.weight) > 0 && Number(r.reps) >= 1
             );
             if (!rows.length) return;
@@ -9370,26 +10560,38 @@
         const weekNum = Math.max(1, Math.ceil((client.workoutHistory.length + 1) / 2));
         const workoutId = 'wh-' + Date.now();
         const sessionTitle = sess ? sess.name.split('—')[0].trim() : 'Buổi tập';
-        const estBurn = estimateWorkoutCalories(client, stats.doneSets, stats.avgRpe || 7.5);
+        const strengthBurn =
+          stats.strengthDoneSets > 0
+            ? estimateWorkoutCalories(client, stats.strengthDoneSets, stats.avgRpe || 7.5)
+            : { calories: 0, durationMin: 0, met: 6.0 };
+        const totalCalories = strengthBurn.calories + stats.cardioCalories;
+        const totalDurationMin = Math.round(strengthBurn.durationMin + stats.cardioDurationMin);
+        const avgPaceStr = stats.avgPaceMinPerKm > 0 ? formatPaceMinPerKm(stats.avgPaceMinPerKm) : '';
+        const mergedNotes = [draft.sessionNote.trim(), ...collectedNotes].filter(Boolean).join(' · ');
+
         client.workoutHistory.push({
           id: workoutId,
           date: getTodayISO(),
           weekLabel: `Tuần ${weekNum}`,
           sessionName: sessionTitle,
           totalVolume: stats.totalVolume,
-          avgRpe: stats.avgRpe || 7.5,
+          avgRpe: stats.avgRpe || 0,
           setsCompleted: stats.doneSets,
-          caloriesBurned: estBurn.calories,
-          durationMin: estBurn.durationMin,
+          caloriesBurned: totalCalories,
+          durationMin: totalDurationMin,
+          cardioDistanceKm: stats.cardioDistanceKm,
+          cardioDurationMin: stats.cardioDurationMin,
+          avgPaceStr,
+          notes: mergedNotes,
         });
         syncCalorieBurnEntry(client, {
           date: getTodayISO(),
           title: sess ? sess.name : sessionTitle,
           source: 'workout',
-          durationMin: estBurn.durationMin,
-          calories: estBurn.calories,
-          met: estBurn.met,
-          note: `Tự động tính từ Nhật ký tập (${stats.doneSets} hiệp · RPE ${stats.avgRpe || 7.5})`,
+          durationMin: totalDurationMin || 30,
+          calories: totalCalories,
+          met: strengthBurn.met,
+          note: `Tự động tính từ Nhật ký tập (${stats.doneSets} hiệp${stats.cardioDistanceKm > 0 ? ` · Chạy ${stats.cardioDistanceKm}km @ ${avgPaceStr}/km` : ''}${stats.avgRpe ? ` · RPE ${stats.avgRpe}` : ''})`,
           linkedId: workoutId,
         });
         // Tự động trừ 1 buổi PT nếu được tích chọn trên Nhật ký tập
@@ -9405,20 +10607,23 @@
               id: 'att-' + Date.now(),
               date: getTodayISO(),
               sessionTitle: sess ? sess.name : sessionTitle,
-              note: `Tự động trừ buổi từ Nhật ký tập (${stats.doneSets} hiệp · ${stats.totalVolume.toLocaleString('vi-VN')} kg)`,
+              note: `Tự động trừ buổi từ Nhật ký tập (${stats.doneSets} hiệp${stats.cardioDistanceKm > 0 ? ` · ${stats.cardioDistanceKm}km` : ''})`,
             });
             ptNote = ` · Đã trừ 1 buổi PT (còn ${rem}/${total})`;
           }
         }
-        // Đặt lại trạng thái tích chọn cho buổi kế tiếp nhưng giữ nguyên mức tạ tham khảo
+        // Đặt lại trạng thái tích chọn & ghi chú chung cho buổi kế tiếp nhưng giữ mức tạ/pace tham khảo
         if (sess) {
           sess.items.forEach((item) => {
-            (client.currentWorkoutDraft.logs[item.uid] || []).forEach((r) => (r.done = false));
+            (draft.logs[item.uid] || []).forEach((r) => (r.done = false));
           });
         }
+        draft.sessionNote = '';
         saveState();
+        const cardioSummaryText =
+          stats.cardioDistanceKm > 0 ? ` · Chạy ${stats.cardioDistanceKm}km (${avgPaceStr}/km)` : '';
         showToast(
-          `Đã lưu buổi tập (${stats.totalVolume.toLocaleString('vi-VN')} kg · ~${estBurn.calories} kcal ≈ ${kcalToFatGrams(estBurn.calories)}g mỡ${ptNote}).`
+          `Đã lưu buổi tập (${stats.totalVolume.toLocaleString('vi-VN')} kg${cardioSummaryText} · ~${totalCalories} kcal ≈ ${kcalToFatGrams(totalCalories)}g mỡ${ptNote}).`
         );
         renderMainViewport();
         if (brokenPRs.length > 0) {
