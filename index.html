@@ -216,10 +216,11 @@
               type="button"
               onclick="openBackupModal()"
               class="h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-              title="Xuất hoặc Nhập sao lưu dữ liệu JSON"
+              title="Lưu trữ cục bộ trên máy tính, tự động ghi file & sao lưu JSON"
             >
-              <i data-lucide="database" class="w-3.5 h-3.5 text-emerald-500"></i>
-              <span class="hidden sm:inline">Sao lưu JSON</span>
+              <i data-lucide="hard-drive" class="w-3.5 h-3.5 text-emerald-500"></i>
+              <span class="sm:hidden">Lưu trữ</span>
+              <span class="hidden sm:inline">Lưu trữ & Sao lưu</span>
             </button>
           </div>
         </div>
@@ -1971,102 +1972,338 @@
         return 'bodyweight';
       }
 
+      const IDB_NAME = 'KN_SMART_COACHING_IDB_V1';
+      const IDB_VERSION = 1;
+      const BACKUP_META_KEY = 'KN_SMART_COACHING_BACKUP_META_V1';
+
+      function loadBackupMeta() {
+        try {
+          const raw = localStorage.getItem(BACKUP_META_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return {
+              lastManualExportAt: parsed.lastManualExportAt || null,
+              lastDiskSyncAt: parsed.lastDiskSyncAt || null,
+              reminderDays: typeof parsed.reminderDays === 'number' ? parsed.reminderDays : 7,
+              autoDiskSyncEnabled: parsed.autoDiskSyncEnabled !== false,
+              firstUsedAt: parsed.firstUsedAt || Date.now(),
+            };
+          }
+        } catch (e) {}
+        const init = {
+          lastManualExportAt: null,
+          lastDiskSyncAt: null,
+          reminderDays: 7,
+          autoDiskSyncEnabled: true,
+          firstUsedAt: Date.now(),
+        };
+        try {
+          localStorage.setItem(BACKUP_META_KEY, JSON.stringify(init));
+        } catch (e) {}
+        return init;
+      }
+
+      const localStorageEngine = {
+        dbPromise: null,
+        idbReady: false,
+        persistentGranted: false,
+        fileHandle: null,
+        fileName: '',
+        permissionState: 'none', // 'none' | 'granted' | 'prompt' | 'denied'
+        diskSyncTimer: null,
+        lastSavedBytes: 0,
+        lastSavedAt: null,
+        meta: loadBackupMeta(),
+      };
+
+      function saveBackupMeta() {
+        try {
+          localStorage.setItem(BACKUP_META_KEY, JSON.stringify(localStorageEngine.meta));
+        } catch (e) {}
+        idbPut('state', 'backupMeta', localStorageEngine.meta).catch(() => {});
+      }
+
+      function openCoachingIDB() {
+        if (localStorageEngine.dbPromise) return localStorageEngine.dbPromise;
+        if (typeof indexedDB === 'undefined') {
+          return Promise.reject(new Error('IndexedDB không khả dụng'));
+        }
+        localStorageEngine.dbPromise = new Promise((resolve, reject) => {
+          const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+          req.onupgradeneeded = (ev) => {
+            const db = ev.target.result;
+            if (!db.objectStoreNames.contains('state')) db.createObjectStore('state');
+            if (!db.objectStoreNames.contains('handles')) db.createObjectStore('handles');
+          };
+          req.onsuccess = () => {
+            localStorageEngine.idbReady = true;
+            resolve(req.result);
+          };
+          req.onerror = () => reject(req.error);
+        });
+        return localStorageEngine.dbPromise;
+      }
+
+      async function idbGet(storeName, key) {
+        const db = await openCoachingIDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readonly');
+          const req = tx.objectStore(storeName).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function idbPut(storeName, key, value) {
+        const db = await openCoachingIDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readwrite');
+          const req = tx.objectStore(storeName).put(value, key);
+          req.onsuccess = () => resolve(true);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function idbDelete(storeName, key) {
+        const db = await openCoachingIDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readwrite');
+          const req = tx.objectStore(storeName).delete(key);
+          req.onsuccess = () => resolve(true);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function isFileSystemApiSupported() {
+        return typeof window.showSaveFilePicker === 'function' && typeof window.showOpenFilePicker === 'function';
+      }
+
+      function migrateParsedState(parsed) {
+        if (!parsed || !Array.isArray(parsed.clients) || !Array.isArray(parsed.exercises)) {
+          return { state: buildDefaultState(), changed: true };
+        }
+        let changed = false;
+        parsed.exercises.forEach((ex) => {
+          if (!ex.equipment) {
+            ex.equipment = inferEquipment(ex);
+            changed = true;
+          }
+        });
+        const existingIds = new Set(parsed.exercises.map((e) => e.id));
+        const scientificList = buildScientificExercises();
+        scientificList.forEach((ex) => {
+          if (!existingIds.has(ex.id)) {
+            parsed.exercises.push(ex);
+            changed = true;
+          }
+        });
+        if (!parsed.oneRmFormula) {
+          parsed.oneRmFormula = 'epley';
+          changed = true;
+        }
+        if (!parsed.coachProfile || typeof parsed.coachProfile !== 'object') {
+          parsed.coachProfile = buildDefaultCoachProfile();
+          changed = true;
+        }
+        if (!Array.isArray(parsed.programTemplates)) {
+          parsed.programTemplates = buildDefaultProgramTemplates();
+          changed = true;
+        }
+        parsed.clients.forEach((c) => {
+          if (!Array.isArray(c.prHistory)) {
+            c.prHistory = buildDefaultPrHistory(c.id);
+            changed = true;
+          }
+          if (c.biometrics && !Array.isArray(c.biometrics.polarSessions)) {
+            c.biometrics.polarSessions = buildDefaultPolarSessions(c.id);
+            changed = true;
+          }
+          if (c.biometrics && typeof c.biometrics.maxHr === 'undefined') {
+            c.biometrics.maxHr = null;
+            changed = true;
+          }
+          if (!Array.isArray(c.calorieLogs)) {
+            c.calorieLogs = buildDefaultCalorieLogs(c.id);
+            changed = true;
+          }
+          if (!c.fatBurnConfig || typeof c.fatBurnConfig !== 'object') {
+            c.fatBurnConfig = { fatGoalKg: c.id === 'client-2' ? 1.5 : 2.0, dailyIntakeOverride: '' };
+            changed = true;
+          }
+          if (typeof c.reportNote !== 'string') {
+            c.reportNote = '';
+            changed = true;
+          }
+          if (typeof c.nextWeekFocus !== 'string') {
+            c.nextWeekFocus = '';
+            changed = true;
+          }
+          if (!c.assessment || typeof c.assessment !== 'object') {
+            c.assessment = buildDefaultAssessment(c.id);
+            changed = true;
+          }
+          if (!c.ptPackage || typeof c.ptPackage !== 'object') {
+            c.ptPackage = buildDefaultPtPackage(c.id);
+            changed = true;
+          }
+          if (!Array.isArray(c.benchmarks)) {
+            c.benchmarks = buildDefaultBenchmarks(c.id);
+            changed = true;
+          }
+        });
+        return { state: parsed, changed };
+      }
+
       function loadState() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (!raw) return buildDefaultState();
           const parsed = JSON.parse(raw);
-          if (!parsed || !Array.isArray(parsed.clients) || !Array.isArray(parsed.exercises)) {
-            return buildDefaultState();
-          }
-          // Tự động nâng cấp & hợp nhất 300 bài tập chuẩn khoa học mà không làm mất dữ liệu cũ của PT
-          let changed = false;
-          parsed.exercises.forEach((ex) => {
-            if (!ex.equipment) {
-              ex.equipment = inferEquipment(ex);
-              changed = true;
-            }
-          });
-          const existingIds = new Set(parsed.exercises.map((e) => e.id));
-          const scientificList = buildScientificExercises();
-          scientificList.forEach((ex) => {
-            if (!existingIds.has(ex.id)) {
-              parsed.exercises.push(ex);
-              changed = true;
-            }
-          });
-          // Tự động nâng cấp trường công thức 1RM và lịch sử Kỷ lục cá nhân (PR History) không làm mất dữ liệu cũ
-          if (!parsed.oneRmFormula) {
-            parsed.oneRmFormula = 'epley';
-            changed = true;
-          }
-          if (!parsed.coachProfile || typeof parsed.coachProfile !== 'object') {
-            parsed.coachProfile = buildDefaultCoachProfile();
-            changed = true;
-          }
-          if (!Array.isArray(parsed.programTemplates)) {
-            parsed.programTemplates = buildDefaultProgramTemplates();
-            changed = true;
-          }
-          parsed.clients.forEach((c) => {
-            if (!Array.isArray(c.prHistory)) {
-              c.prHistory = buildDefaultPrHistory(c.id);
-              changed = true;
-            }
-            if (c.biometrics && !Array.isArray(c.biometrics.polarSessions)) {
-              c.biometrics.polarSessions = buildDefaultPolarSessions(c.id);
-              changed = true;
-            }
-            if (c.biometrics && typeof c.biometrics.maxHr === 'undefined') {
-              c.biometrics.maxHr = null;
-              changed = true;
-            }
-            if (!Array.isArray(c.calorieLogs)) {
-              c.calorieLogs = buildDefaultCalorieLogs(c.id);
-              changed = true;
-            }
-            if (!c.fatBurnConfig || typeof c.fatBurnConfig !== 'object') {
-              c.fatBurnConfig = { fatGoalKg: c.id === 'client-2' ? 1.5 : 2.0, dailyIntakeOverride: '' };
-              changed = true;
-            }
-            if (typeof c.reportNote !== 'string') {
-              c.reportNote = '';
-              changed = true;
-            }
-            if (typeof c.nextWeekFocus !== 'string') {
-              c.nextWeekFocus = '';
-              changed = true;
-            }
-            if (!c.assessment || typeof c.assessment !== 'object') {
-              c.assessment = buildDefaultAssessment(c.id);
-              changed = true;
-            }
-            if (!c.ptPackage || typeof c.ptPackage !== 'object') {
-              c.ptPackage = buildDefaultPtPackage(c.id);
-              changed = true;
-            }
-            if (!Array.isArray(c.benchmarks)) {
-              c.benchmarks = buildDefaultBenchmarks(c.id);
-              changed = true;
-            }
-          });
+          const { state, changed } = migrateParsedState(parsed);
+          localStorageEngine.lastSavedBytes = raw.length * 2;
           if (changed) {
             try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
             } catch (e) {}
           }
-          return parsed;
+          return state;
         } catch (err) {
           console.warn('Không đọc được localStorage, khởi tạo dữ liệu mẫu:', err);
           return buildDefaultState();
         }
       }
 
-      function saveState() {
+      async function writeStateToLinkedFile(silent = true) {
+        const handle = localStorageEngine.fileHandle;
+        if (!handle) return false;
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+          const perm = await handle.queryPermission({ mode: 'readwrite' });
+          localStorageEngine.permissionState = perm;
+          if (perm !== 'granted') {
+            if (!silent) {
+              showToast('Cần xác nhận lại quyền ghi file trên máy tính trước khi đồng bộ.', 'warning');
+            }
+            return false;
+          }
+          const writable = await handle.createWritable();
+          await writable.write(JSON.stringify(appState, null, 2));
+          await writable.close();
+          localStorageEngine.meta.lastDiskSyncAt = Date.now();
+          saveBackupMeta();
+          if (!silent) {
+            showToast(`Đã ghi trực tiếp dữ liệu ra file "${localStorageEngine.fileName}" trên máy tính.`);
+          }
+          return true;
         } catch (err) {
-          showToast('Bộ nhớ trình duyệt gần đầy. Hãy xuất sao lưu JSON và xóa bớt ảnh cũ.', 'warning');
+          console.warn('Lỗi ghi file cục bộ:', err);
+          if (!silent) {
+            showToast('Không thể ghi vào file đã liên kết. Hãy chọn lại file trên máy tính.', 'warning');
+          }
+          return false;
+        }
+      }
+
+      function scheduleDiskAutoSave() {
+        if (!localStorageEngine.fileHandle || !localStorageEngine.meta.autoDiskSyncEnabled) return;
+        if (localStorageEngine.diskSyncTimer) clearTimeout(localStorageEngine.diskSyncTimer);
+        localStorageEngine.diskSyncTimer = setTimeout(() => {
+          writeStateToLinkedFile(true);
+        }, 650);
+      }
+
+      function saveState() {
+        appState._updatedAt = Date.now();
+        const serialized = JSON.stringify(appState);
+        localStorageEngine.lastSavedBytes = serialized.length * 2;
+        localStorageEngine.lastSavedAt = appState._updatedAt;
+
+        // 1. Lưu chính vào IndexedDB (dung lượng lớn hàng trăm MB, lưu ảnh Trước/Sau thoải mái)
+        idbPut('state', 'appState', appState).catch((err) => {
+          console.warn('Lỗi lưu IndexedDB:', err);
+        });
+
+        // 2. Đồng bộ bản đệm nhanh vào localStorage (nếu vượt giới hạn 5MB thì bỏ qua an toàn vì đã có IndexedDB)
+        try {
+          localStorage.setItem(STORAGE_KEY, serialized);
+        } catch (err) {
+          console.warn('localStorage đạt giới hạn, dữ liệu đầy đủ đã được lưu an toàn trong IndexedDB.');
+        }
+
+        // 3. Tự động ghi ra file cục bộ trên ổ cứng máy tính nếu đã liên kết
+        scheduleDiskAutoSave();
+      }
+
+      function formatStorageSize(bytes) {
+        if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+      }
+
+      function formatDateTimeVi(ts) {
+        if (!ts) return 'Chưa có';
+        const d = new Date(ts);
+        if (Number.isNaN(d.getTime())) return 'Chưa có';
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(d.getHours())}:${pad(d.getMinutes())} · ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+      }
+
+      function getBackupOverdueInfo() {
+        const days = Number(localStorageEngine.meta.reminderDays) || 0;
+        if (days <= 0) return { isOverdue: false, daysSince: 0 };
+        const latestBackupTs = Math.max(
+          Number(localStorageEngine.meta.lastManualExportAt) || 0,
+          Number(localStorageEngine.meta.lastDiskSyncAt) || 0
+        );
+        const refTs = latestBackupTs || Number(localStorageEngine.meta.firstUsedAt) || Date.now();
+        const daysSince = Math.floor((Date.now() - refTs) / (1000 * 60 * 60 * 24));
+        return { isOverdue: daysSince >= days, daysSince, hasEverBackedUp: latestBackupTs > 0 };
+      }
+
+      async function hydrateFromIndexedDB() {
+        try {
+          if (navigator.storage && typeof navigator.storage.persist === 'function') {
+            localStorageEngine.persistentGranted = await navigator.storage.persist().catch(() => false);
+          }
+          const savedMeta = await idbGet('state', 'backupMeta').catch(() => null);
+          if (savedMeta && typeof savedMeta === 'object') {
+            localStorageEngine.meta = { ...localStorageEngine.meta, ...savedMeta };
+          }
+          const savedState = await idbGet('state', 'appState').catch(() => null);
+          if (savedState && Array.isArray(savedState.clients) && Array.isArray(savedState.exercises)) {
+            const idbTs = Number(savedState._updatedAt) || 0;
+            const lsTs = Number(appState._updatedAt) || 0;
+            if (idbTs >= lsTs) {
+              const { state } = migrateParsedState(savedState);
+              appState = state;
+              localStorageEngine.lastSavedBytes = JSON.stringify(appState).length * 2;
+              applyTheme();
+              renderApp();
+            }
+          } else {
+            // Đẩy dữ liệu hiện tại sang IndexedDB lần đầu
+            idbPut('state', 'appState', appState).catch(() => {});
+          }
+
+          const savedHandle = await idbGet('handles', 'localFileHandle').catch(() => null);
+          if (savedHandle) {
+            localStorageEngine.fileHandle = savedHandle;
+            localStorageEngine.fileName = savedHandle.name || 'kn-smart-coaching-data.json';
+            if (typeof savedHandle.queryPermission === 'function') {
+              localStorageEngine.permissionState = await savedHandle.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt');
+            }
+          }
+
+          const overdue = getBackupOverdueInfo();
+          if (overdue.isOverdue) {
+            setTimeout(() => {
+              showToast(
+                `Đã ${overdue.daysSince} ngày chưa sao lưu ra máy tính. Hãy mở mục "Lưu trữ & Sao lưu" để giữ an toàn dữ liệu.`,
+                'warning'
+              );
+            }, 1400);
+          }
+        } catch (err) {
+          console.warn('Khởi tạo IndexedDB không khả dụng, dùng chế độ localStorage:', err);
         }
       }
 
@@ -2783,6 +3020,7 @@
         { id: 'overview', label: 'Tổng quan', short: 'Tổng quan', icon: 'activity', group: 'Hệ điều hành' },
         { id: 'packages', label: 'Gói tập & Điểm danh PT', short: 'Gói PT', icon: 'ticket', group: 'Hệ điều hành' },
         { id: 'reports', label: 'Báo cáo PDF & Thẻ Zalo', short: 'Báo cáo', icon: 'file-text', group: 'Hệ điều hành' },
+        { id: 'storage', label: 'Lưu trữ Máy tính & Sao lưu', short: 'Lưu trữ', icon: 'hard-drive', group: 'Hệ điều hành' },
         { id: 'library', label: 'Thư viện Bài tập', short: 'Bài tập', icon: 'dumbbell', group: 'Phân hệ 1: Giáo án & Tập luyện' },
         { id: 'builder', label: 'Lập trình NASM OPT', short: 'Giáo án', icon: 'layers', group: 'Phân hệ 1: Giáo án & Tập luyện' },
         { id: 'logger', label: 'Nhật ký Buổi tập', short: 'Nhật ký', icon: 'clipboard-check', group: 'Phân hệ 1: Giáo án & Tập luyện' },
@@ -10964,30 +11202,326 @@
         renderApp();
       }
 
-      function openBackupModal() {
-        openModal(`
-          <div class="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden shadow-2xl">
-            <div class="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-              <h3 class="text-base font-bold">Sao lưu & Khôi phục Dữ liệu (JSON)</h3>
-              <button type="button" onclick="closeModal()" class="w-9 h-9 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+      function refreshStorageUi() {
+        const modalRoot = document.getElementById('modal-root');
+        const hasModalOpen = modalRoot && modalRoot.innerHTML.trim().length > 0;
+        if (appState.activeView === 'storage') {
+          renderMainViewport();
+        }
+        if (hasModalOpen) {
+          openBackupModal();
+        }
+      }
+
+      function buildStoragePanelBodyHtml() {
+        const fsSupported = isFileSystemApiSupported();
+        const hasHandle = Boolean(localStorageEngine.fileHandle);
+        const perm = localStorageEngine.permissionState;
+        const sizeBytes = localStorageEngine.lastSavedBytes || JSON.stringify(appState).length * 2;
+        const photoCount = appState.clients.reduce((sum, c) => {
+          const mealPhotos = c.nutrition?.photoLogs?.length || 0;
+          const progressPhotos = (c.assessment?.photos?.before ? 1 : 0) + (c.assessment?.photos?.after ? 1 : 0);
+          return sum + mealPhotos + progressPhotos;
+        }, 0);
+        const overdue = getBackupOverdueInfo();
+
+        return `
+          <!-- Tóm tắt Bộ nhớ Mở rộng IndexedDB -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60">
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Bộ nhớ trình duyệt</div>
+              <div class="mt-1 font-bold font-mono text-sm text-emerald-500">${localStorageEngine.idbReady ? 'IndexedDB' : 'LocalStorage'}</div>
+              <div class="text-[11px] text-zinc-500 mt-0.5">${localStorageEngine.persistentGranted ? 'Đã khóa chống tự xóa' : 'Dung lượng mở rộng (>100MB)'}</div>
             </div>
-            <div class="p-5 space-y-4 text-xs">
-              <p class="text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                Toàn bộ danh sách học viên, thư viện bài tập, giáo án phân kỳ, nhật ký tập luyện, dinh dưỡng và chỉ số thiết bị đeo được lưu an toàn trong <code class="font-mono">localStorage</code>. Xuất file JSON định kỳ để sao lưu hoặc chuyển máy.
+            <div class="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60">
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Dung lượng dữ liệu</div>
+              <div class="mt-1 font-bold font-mono text-sm tabular-nums">${formatStorageSize(sizeBytes)}</div>
+              <div class="text-[11px] text-zinc-500 mt-0.5">${appState.clients.length} học viên · ${photoCount} ảnh</div>
+            </div>
+            <div class="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60">
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Sao lưu gần nhất</div>
+              <div class="mt-1 font-bold font-mono text-xs leading-tight ${overdue.isOverdue ? 'text-amber-500' : 'text-zinc-800 dark:text-zinc-200'}">
+                ${formatDateTimeVi(Math.max(Number(localStorageEngine.meta.lastDiskSyncAt) || 0, Number(localStorageEngine.meta.lastManualExportAt) || 0))}
+              </div>
+              <div class="text-[11px] text-zinc-500 mt-0.5">${overdue.isOverdue ? 'Đã đến hạn sao lưu' : 'Đang an toàn'}</div>
+            </div>
+          </div>
+
+          <!-- Khu vực 1: Tự động lưu thẳng vào file trên ổ cứng máy tính -->
+          <div class="p-4 rounded-xl border ${hasHandle && perm === 'granted' ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/50'} space-y-3">
+            <div>
+              <h4 class="text-sm font-bold flex items-center gap-2">
+                <i data-lucide="hard-drive" class="w-4 h-4 text-emerald-500"></i>
+                <span>Tự động lưu thẳng vào file trên ổ cứng máy tính</span>
+              </h4>
+              <p class="text-[11px] text-zinc-500 mt-1 leading-relaxed">
+                Chọn 1 file <code class="font-mono">.json</code> trên máy tính (nên lưu vào thư mục Google Drive / OneDrive trên máy để tự động đồng bộ thêm lên đám mây). Mọi thay đổi về điểm danh, giáo án, 1RM và đo chỉ số sẽ tự động ghi thẳng vào file đó.
               </p>
-              <button type="button" onclick="exportBackupJson()" class="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-600 text-zinc-950 font-bold text-xs flex items-center justify-center gap-2">
-                <i data-lucide="download" class="w-4 h-4"></i>
-                <span>Xuất file sao lưu (.json)</span>
+            </div>
+
+            ${
+              hasHandle
+                ? `
+                  <div class="p-3.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="text-[11px] text-zinc-500">File đang liên kết trên máy tính</div>
+                        <div class="font-mono font-bold text-xs truncate mt-0.5">${esc(localStorageEngine.fileName)}</div>
+                      </div>
+                      <span class="text-[11px] font-semibold ${
+                        perm === 'granted' ? 'text-emerald-500' : 'text-amber-500'
+                      }">
+                        ${perm === 'granted' ? 'Đang kết nối · Tự động lưu bật' : 'Cần xác nhận lại quyền ghi'}
+                      </span>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-zinc-200 dark:border-zinc-800">
+                      <label class="inline-flex items-center gap-2 cursor-pointer text-[11px] font-medium">
+                        <input
+                          type="checkbox"
+                          ${localStorageEngine.meta.autoDiskSyncEnabled ? 'checked' : ''}
+                          onchange="toggleAutoDiskSync(this.checked)"
+                          class="w-4 h-4 accent-emerald-500"
+                        />
+                        <span>Tự động ghi sau mỗi thay đổi</span>
+                      </label>
+                      <div class="flex items-center gap-2">
+                        ${
+                          perm !== 'granted'
+                            ? `<button type="button" onclick="reconnectLocalFilePermission()" class="h-8 px-3 rounded-lg bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold text-[11px]">Cấp lại quyền ghi</button>`
+                            : `<button type="button" onclick="syncToLinkedFileNow()" class="h-8 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-zinc-950 font-bold text-[11px]">Ghi ngay ra ổ cứng</button>`
+                        }
+                        <button type="button" onclick="unlinkLocalBackupFile()" class="h-8 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:text-red-500 font-medium text-[11px]">Ngắt liên kết</button>
+                      </div>
+                    </div>
+                  </div>
+                `
+                : `
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onclick="linkNewLocalBackupFile()"
+                      class="min-h-[42px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-zinc-950 font-bold text-xs flex items-center justify-center gap-2"
+                    >
+                      <i data-lucide="file-plus-2" class="w-4 h-4"></i>
+                      <span>Tạo file mới trên máy tính</span>
+                    </button>
+                    <button
+                      type="button"
+                      onclick="openAndLinkLocalBackupFile()"
+                      class="min-h-[42px] px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-semibold text-xs flex items-center justify-center gap-2"
+                    >
+                      <i data-lucide="folder-open" class="w-4 h-4 text-emerald-500"></i>
+                      <span>Mở & Liên kết file có sẵn</span>
+                    </button>
+                  </div>
+                  ${
+                    !fsSupported
+                      ? `<div class="text-[11px] text-amber-600 dark:text-amber-400">Trình duyệt này chưa hỗ trợ ghi trực tiếp ổ cứng (hỗ trợ tốt nhất trên Chrome / Edge máy tính). Bạn vẫn có thể dùng Xuất/Nhập JSON bên dưới.</div>`
+                      : ''
+                  }
+                `
+            }
+          </div>
+
+          <!-- Khu vực 2: Xuất / Nhập file JSON thủ công & Nhắc nhở định kỳ -->
+          <div class="space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span class="font-semibold text-zinc-700 dark:text-zinc-300">Sao lưu & Khôi phục thủ công (Mọi trình duyệt & Điện thoại)</span>
+              <label class="inline-flex items-center gap-2 text-[11px] text-zinc-500">
+                <span>Nhắc sao lưu:</span>
+                <select
+                  onchange="updateBackupReminderDays(this.value)"
+                  class="h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-2 font-medium text-zinc-800 dark:text-zinc-200"
+                >
+                  <option value="3" ${localStorageEngine.meta.reminderDays === 3 ? 'selected' : ''}>Mỗi 3 ngày</option>
+                  <option value="7" ${localStorageEngine.meta.reminderDays === 7 ? 'selected' : ''}>Mỗi 7 ngày</option>
+                  <option value="14" ${localStorageEngine.meta.reminderDays === 14 ? 'selected' : ''}>Mỗi 14 ngày</option>
+                  <option value="0" ${localStorageEngine.meta.reminderDays === 0 ? 'selected' : ''}>Tắt nhắc</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button type="button" onclick="exportBackupJson()" class="w-full min-h-[42px] rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-bold text-xs flex items-center justify-center gap-2">
+                <i data-lucide="download" class="w-4 h-4 text-emerald-500"></i>
+                <span>Tải bản sao lưu (.json)</span>
               </button>
-              <label class="w-full min-h-[44px] rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer">
+              <label class="w-full min-h-[42px] rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer">
                 <i data-lucide="upload" class="w-4 h-4 text-emerald-500"></i>
-                <span>Nhập file sao lưu (.json)</span>
+                <span>Khôi phục từ file (.json)</span>
                 <input type="file" accept=".json" onchange="importBackupJson(event)" class="hidden" />
               </label>
-              <div class="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-                <span class="text-zinc-500">Khôi phục 2 học viên mẫu ban đầu</span>
-                <button type="button" onclick="resetDemoData()" class="text-red-500 hover:underline font-semibold">Đặt lại dữ liệu mẫu</button>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+            <span class="text-zinc-500">Khôi phục 2 học viên mẫu ban đầu</span>
+            <button type="button" onclick="resetDemoData()" class="text-red-500 hover:underline font-semibold">Đặt lại dữ liệu mẫu</button>
+          </div>
+        `;
+      }
+
+      function renderStorageView() {
+        return `
+          <div class="space-y-6 max-w-4xl">
+            <div>
+              <h2 class="text-2xl font-bold tracking-tight">Lưu trữ Cục bộ trên Máy tính & Sao lưu</h2>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
+                Toàn bộ dữ liệu học viên được lưu trong bộ nhớ mở rộng <strong>IndexedDB</strong> và có thể liên kết tự động ghi thẳng vào file trên ổ cứng máy tính của bạn.
+              </p>
+            </div>
+            <div class="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 sm:p-6 space-y-5 text-xs">
+              ${buildStoragePanelBodyHtml()}
+            </div>
+          </div>
+        `;
+      }
+
+      async function linkNewLocalBackupFile() {
+        if (!isFileSystemApiSupported()) {
+          showToast('Trình duyệt hiện tại chưa hỗ trợ ghi trực tiếp ổ cứng. Hãy dùng Chrome/Edge trên máy tính hoặc nút "Tải bản sao lưu (.json)".', 'warning');
+          return;
+        }
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: `kn-smart-coaching-data-${getTodayISO()}.json`,
+            types: [
+              {
+                description: 'Dữ liệu KN Smart Coaching (.json)',
+                accept: { 'application/json': ['.json'] },
+              },
+            ],
+          });
+          localStorageEngine.fileHandle = handle;
+          localStorageEngine.fileName = handle.name || 'kn-smart-coaching-data.json';
+          localStorageEngine.permissionState = 'granted';
+          localStorageEngine.meta.autoDiskSyncEnabled = true;
+          await idbPut('handles', 'localFileHandle', handle).catch(() => {});
+          await writeStateToLinkedFile(false);
+          refreshStorageUi();
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          if (err && err.name === 'SecurityError') {
+            showToast(
+              'Khung xem trước bị trình duyệt chặn mở ổ cứng trực tiếp. Hãy mở ứng dụng ở tab riêng hoặc cài thành App trên Chrome/Edge để dùng Tự động lưu file máy tính.',
+              'warning'
+            );
+            return;
+          }
+          showToast('Không thể liên kết file trên máy tính.', 'error');
+        }
+      }
+
+      async function openAndLinkLocalBackupFile() {
+        if (!isFileSystemApiSupported()) {
+          showToast('Trình duyệt hiện tại chưa hỗ trợ liên kết file trực tiếp. Hãy dùng nút "Khôi phục từ file (.json)" bên dưới.', 'warning');
+          return;
+        }
+        try {
+          const [handle] = await window.showOpenFilePicker({
+            multiple: false,
+            types: [
+              {
+                description: 'Dữ liệu KN Smart Coaching (.json)',
+                accept: { 'application/json': ['.json'] },
+              },
+            ],
+          });
+          if (!handle) return;
+          const file = await handle.getFile();
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          if (!parsed || !Array.isArray(parsed.clients) || !Array.isArray(parsed.exercises)) {
+            showToast('File JSON được chọn không đúng cấu trúc dữ liệu KN Smart Coaching.', 'error');
+            return;
+          }
+          const perm = await handle.requestPermission({ mode: 'readwrite' }).catch(() => 'prompt');
+          localStorageEngine.fileHandle = handle;
+          localStorageEngine.fileName = handle.name || file.name;
+          localStorageEngine.permissionState = perm;
+          localStorageEngine.meta.autoDiskSyncEnabled = true;
+          localStorageEngine.meta.lastDiskSyncAt = Date.now();
+          await idbPut('handles', 'localFileHandle', handle).catch(() => {});
+          saveBackupMeta();
+
+          const { state } = migrateParsedState(parsed);
+          appState = state;
+          saveState();
+          applyTheme();
+          renderApp();
+          showToast(`Đã khôi phục và liên kết tự động lưu vào file "${localStorageEngine.fileName}".`);
+          refreshStorageUi();
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          if (err && err.name === 'SecurityError') {
+            showToast(
+              'Khung xem trước bị chặn truy cập ổ cứng trực tiếp. Bạn có thể mở app ở tab riêng trên Chrome/Edge hoặc dùng "Khôi phục từ file (.json)".',
+              'warning'
+            );
+            return;
+          }
+          showToast('Không thể đọc hoặc liên kết file đã chọn.', 'error');
+        }
+      }
+
+      async function reconnectLocalFilePermission() {
+        const handle = localStorageEngine.fileHandle;
+        if (!handle || typeof handle.requestPermission !== 'function') return;
+        try {
+          const perm = await handle.requestPermission({ mode: 'readwrite' });
+          localStorageEngine.permissionState = perm;
+          if (perm === 'granted') {
+            await writeStateToLinkedFile(false);
+          } else {
+            showToast('Bạn chưa cấp quyền ghi file trên máy tính.', 'warning');
+          }
+          refreshStorageUi();
+        } catch (err) {
+          showToast('Không thể xin lại quyền ghi file. Hãy chọn lại file trên máy tính.', 'warning');
+        }
+      }
+
+      async function syncToLinkedFileNow() {
+        await writeStateToLinkedFile(false);
+        refreshStorageUi();
+      }
+
+      function toggleAutoDiskSync(enabled) {
+        localStorageEngine.meta.autoDiskSyncEnabled = Boolean(enabled);
+        saveBackupMeta();
+        if (enabled && localStorageEngine.fileHandle && localStorageEngine.permissionState === 'granted') {
+          writeStateToLinkedFile(true);
+        }
+        refreshStorageUi();
+      }
+
+      async function unlinkLocalBackupFile() {
+        localStorageEngine.fileHandle = null;
+        localStorageEngine.fileName = '';
+        localStorageEngine.permissionState = 'none';
+        await idbDelete('handles', 'localFileHandle').catch(() => {});
+        showToast('Đã ngắt liên kết file máy tính. Dữ liệu vẫn được lưu trong IndexedDB trình duyệt.');
+        refreshStorageUi();
+      }
+
+      function updateBackupReminderDays(days) {
+        localStorageEngine.meta.reminderDays = Number(days) || 0;
+        saveBackupMeta();
+        showToast(days > 0 ? `Đã đặt nhắc nhở sao lưu mỗi ${days} ngày.` : 'Đã tắt nhắc nhở sao lưu định kỳ.');
+        refreshStorageUi();
+      }
+
+      function openBackupModal() {
+        openModal(`
+          <div class="w-full max-w-xl max-h-[90vh] flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden shadow-2xl">
+            <div class="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+              <div>
+                <h3 class="text-base font-bold">Lưu trữ Cục bộ trên Máy tính & Sao lưu</h3>
+                <p class="text-xs text-zinc-500 mt-0.5">Bảo vệ dữ liệu học viên bằng bộ nhớ mở rộng IndexedDB + Tự động ghi thẳng vào ổ cứng máy tính.</p>
               </div>
+              <button type="button" onclick="closeModal()" class="w-9 h-9 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-5 text-xs">
+              ${buildStoragePanelBodyHtml()}
             </div>
           </div>
         `);
@@ -11001,7 +11535,10 @@
         a.download = `kn-smart-coaching-backup-${getTodayISO()}.json`;
         a.click();
         URL.revokeObjectURL(url);
+        localStorageEngine.meta.lastManualExportAt = Date.now();
+        saveBackupMeta();
         showToast('Đã tải xuống file sao lưu JSON.');
+        refreshStorageUi();
       }
 
       function importBackupJson(e) {
@@ -11015,7 +11552,10 @@
               showToast('Cấu trúc file JSON không hợp lệ.', 'error');
               return;
             }
-            appState = parsed;
+            const { state } = migrateParsedState(parsed);
+            appState = state;
+            localStorageEngine.meta.lastManualExportAt = Date.now();
+            saveBackupMeta();
             saveState();
             closeModal();
             applyTheme();
@@ -11517,6 +12057,9 @@
           case 'reports':
             html = renderReportsView(client);
             break;
+          case 'storage':
+            html = renderStorageView();
+            break;
           case 'assessment':
             html = renderAssessmentView(client);
             break;
@@ -11554,6 +12097,7 @@
         updateOnlineBanner();
         updatePWAInstallButton();
         renderApp();
+        hydrateFromIndexedDB();
       });
     </script>
   </body>
