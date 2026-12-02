@@ -214,6 +214,17 @@
 
             <button
               type="button"
+              onclick="setView('tv')"
+              class="h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              title="Trình chiếu không dây sang nhiều Tivi hoặc Toàn màn hình 16:9"
+            >
+              <i data-lucide="tv" class="w-3.5 h-3.5 text-emerald-500"></i>
+              <span class="sm:hidden">Tivi</span>
+              <span class="hidden sm:inline">Chiếu Tivi</span>
+            </button>
+
+            <button
+              type="button"
               onclick="openBackupModal()"
               class="h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               title="Lưu trữ cục bộ trên máy tính, tự động ghi file & sao lưu JSON"
@@ -370,6 +381,14 @@
 
     <!-- Khung trang in A4 ẩn (Chỉ hiển thị khi Xuất / Lưu PDF) -->
     <div id="print-report-sheet" class="hidden bg-white text-zinc-900"></div>
+
+    <!-- Chế độ Màn hình Tivi Toàn màn hình 16:9 (TV Display Receiver Overlay) -->
+    <div
+      id="tv-receiver-overlay"
+      class="hidden fixed inset-0 z-[100] bg-zinc-950 text-zinc-50 overflow-hidden select-none"
+      onmousemove="revealTvHud()"
+      ontouchstart="revealTvHud()"
+    ></div>
 
     <script>
       /* =========================================================================
@@ -889,7 +908,152 @@
         ['Chuỗi tổng hợp Illinois Agility Test (Illinois Agility Full Course)', 'sqa', 4, 'bodyweight', 'Tốc độ, Phản xạ nằm sấp xuất phát, Đổi hướng & Luồn nón', 'Xuất phát từ tư thế nằm sấp, bật dậy chạy thẳng 10m, quay 180°, luồn zích-zắc 4 nón và bứt tốc về đích.', 'Vào cua quá gắt mất đà hoặc bỏ qua kỹ thuật hạ trọng tâm khi quay đầu.'],
       ];
 
-      // Hàm chuyển đổi danh mục 350 bài tập chuẩn khoa học (300 nền tảng + 50 SQA) thành đối tượng đầy đủ
+      // DANH MỤC 136 BÀI TẬP CHUYÊN SÂU THANH ĐÒN (BARBELL 46), TẠ ĐƠN (DUMBBELL 45) & DÂY BAND KHÁNG LỰC (45)
+      const SCIENTIFIC_EXERCISES_BB_DB_BAND = [
+        // === PHẦN 1: 46 BÀI TẬP THANH ĐÒN (BARBELL) — CHUYÊN SÂU MÔNG (GLUTES), CHÂN, ĐẨY, KÉO & LANDMINE ===
+        ['Nâng hông trên sàn thanh đòn (Barbell Glute Bridge)', 'hinge', 2, 'barbell', 'Cơ mông lớn (Gluteus Maximus), Đùi sau, Core', 'Đặt thanh đòn có đệm lên nếp gấp hông, nhấn mạnh gót chân đẩy hông lên thẳng trục đầu gối – vai và siết mông 1 giây.', 'Ưỡn quá mức thắt lưng hoặc đẩy lực bằng mũi chân làm dồn tải vào đùi trước.'],
+        ['Đẩy hông biên độ ngắn tập trung mông (Barbell Kas Glute Bridge)', 'hinge', 3, 'barbell', 'Cơ mông lớn cô lập tối đa (Gluteus Maximus)', 'Tựa lưng trên vào ghế, chỉ hạ hông xuống nửa biên độ giữ cẳng chân vuông góc sàn rồi đẩy căng siết chặt mông liên tục.', 'Hạ hông quá sâu biến thành Hip Thrust toàn biên độ làm giảm áp lực liên tục lên mông.'],
+        ['Đẩy hông thanh đòn chân so le (Barbell B-Stance Hip Thrust)', 'hinge', 3, 'barbell', 'Cơ mông lớn & Mông nhỡ đơn bên, Đùi sau', 'Đặt chân làm việc sát trọng tâm, chân còn lại nhón gót làm chân chống phụ cách nửa bàn chân, đẩy hông cân bằng 2 bên.', 'Xoay lệch khung chậu sang bên chân chống phụ khi đẩy tạ nặng.'],
+        ['Đẩy hông một chân với thanh đòn (Single-Leg Barbell Hip Thrust)', 'hinge', 4, 'barbell', 'Cơ mông lớn/nhỡ một bên, Chống xoay khung chậu', 'Giữ thăng bằng thanh đòn ngang hông, nhấc hẳn 1 chân khỏi sàn, đạp mạnh gót chân trụ giữ 2 gai chậu song song sàn.', 'Sệ hẳn một bên hông xuống hoặc trượt thanh tạ lệch sang bên.'],
+        ['Nâng hông thanh đòn kê cao chân (Feet-Elevated Barbell Glute Bridge)', 'hinge', 3, 'barbell', 'Cơ mông lớn, Cơ đùi sau (Hamstrings)', 'Đặt 2 gót chân lên bục cao 20–30cm, đẩy hông cao tối đa tạo đường thẳng từ vai tới gối để tăng biên độ kéo giãn mông.', 'Để thanh tạ lăn về phía ngực hoặc gồng cổ quá mức khi nâng hông.'],
+        ['Đẩy hông thanh đòn tạm dừng đỉnh 3 giây (3-Sec Paused Barbell Hip Thrust)', 'hinge', 3, 'barbell', 'Cơ mông lớn (Thời gian chịu tải đỉnh), Core', 'Đẩy hông lên điểm cao nhất, giữ khóa hông – cuộn nhẹ xương chậu sau (Posterior Pelvic Tilt) trọn vẹn 3 giây trước khi hạ.', 'Thả lỏng bụng làm võng lưng dưới trong lúc đang giữ tĩnh ở đỉnh.'],
+        ['Đẩy hông thanh đòn nhịp 1.5 (1.5-Rep Barbell Hip Thrust)', 'hinge', 3, 'barbell', 'Cơ mông lớn (Áp lực chuyển hóa cao), Đùi sau', 'Đẩy hết biên độ lên đỉnh, hạ xuống nửa đường, đẩy lại lên đỉnh rồi mới hạ hoàn toàn tính là 1 lần lặp.', 'Nhún giật quá nhanh ở nửa nhịp giữa làm mất kiểm soát cơ mông.'],
+        ['Deadlift RDL chân rộng Sumo thanh đòn (Barbell Sumo Romanian Deadlift)', 'hinge', 3, 'barbell', 'Cơ mông lớn, Cơ đùi trong (Adductors), Đùi sau', 'Đứng rộng hơn vai, mũi chân mở 30°, đẩy hông sâu ra sau giữ thanh đòn trượt sát đùi và cảm nhận căng đùi trong – mông.', 'Gập gối quá nhiều biến thành Sumo Squat thay vì bản lề hông.'],
+        ['Deadlift RDL chân so le thanh đòn (Barbell B-Stance RDL)', 'hinge', 3, 'barbell', 'Cơ mông lớn & Đùi sau đơn bên, Ổn định hông', 'Dồn 80% trọng lượng lên chân trước, chân sau nhón gót thẳng hàng gót trước, đẩy hông sau giữ thanh đòn sát ống chân.', 'Mở xoay hông ra ngoài thay vì giữ hai mào chậu hướng thẳng xuống sàn.'],
+        ['Deadlift một chân với thanh đòn (Single-Leg Barbell RDL)', 'hinge', 4, 'barbell', 'Mông lớn, Mông nhỡ, Đùi sau, Thăng bằng động', 'Giữ thanh đòn sát đùi chân trụ, duỗi thẳng chân sau đồng trục với thân người tạo hình chữ T rồi siết mông kéo lên.', 'Mở xoay hông chân sau lên trần nhà hoặc cong lưng dưới.'],
+        ['Deadlift RDL thanh đòn Landmine (Landmine Romanian Deadlift)', 'hinge', 2, 'barbell', 'Cơ mông, Đùi sau, Lưng dưới an toàn', 'Cầm đầu ống thanh đòn Landmine bằng 2 tay, đẩy hông ra sau theo cung nghiêng tự nhiên giúp giảm lực cắt cột sống.', 'Đứng quá xa đầu thanh đòn khiến trọng tâm kéo người đổ về trước.'],
+        ['Deadlift một chân Landmine đối bên (Contralateral Landmine Single-Leg RDL)', 'hinge', 3, 'barbell', 'Mông nhỡ, Đùi sau, Cơ chéo bụng kháng xoay', 'Cầm đầu Landmine bằng tay đối diện chân trụ, hạ thân chậm theo quỹ đạo cố định của trục xoay và siết mông đứng lên.', 'Gù vai bên cầm tạ hoặc để gối chân trụ đổ sập vào trong.'],
+        ['Deadlift xách lệch một bên thanh đòn (Barbell Suitcase Deadlift)', 'hinge', 3, 'barbell', 'Cơ vuông thắt lưng (QL), Cơ chéo bụng, Mông, Cẳng tay', 'Đặt thanh đòn song song bên hông, cầm chính giữa trục tạ và đứng thẳng lên tuyệt đối không nghiêng vai sang bên.', 'Nghiêng hẳn thân người về phía thanh tạ hoặc xoay vặn cột sống khi kéo lên.'],
+        ['Squat đứng rộng Sumo thanh đòn (Barbell Sumo Back Squat)', 'squat', 3, 'barbell', 'Cơ mông lớn, Cơ đùi trong (Adductors), Đùi trước', 'Đặt chân rộng 1.5 lần vai, mũi chân xoay 35–45°, chủ động mở mạnh 2 gối theo hướng mũi chân khi hạ sâu.', 'Đầu gối đổ sập vào trong hoặc nhấc mép ngoài bàn chân khỏi sàn.'],
+        ['Squat đặt thanh cao tối ưu đùi trước (High-Bar Barbell Squat)', 'squat', 3, 'barbell', 'Cơ đùi trước (Quadriceps), Mông, Core', 'Đặt thanh đòn gọn lên đệm cơ thang trên, giữ thân người tương đối thẳng và cho phép gối trượt tự nhiên qua mũi chân.', 'Đổ người về trước quá sớm khiến hông nâng nhanh hơn vai (Good Morning Squat).'],
+        ['Squat đặt thanh thấp tối ưu chuỗi sau (Low-Bar Barbell Power Squat)', 'squat', 3, 'barbell', 'Cơ mông lớn, Đùi sau, Đùi trước, Dựng sống', 'Đặt thanh đòn thấp hơn trên cơ vai sau, hơi nghiêng thân có kiểm soát giữ đường đi thanh đòn thẳng đứng qua giữa bàn chân.', 'Gập cổ tay bẻ ngược chịu toàn bộ tải thay vì khóa thanh đòn bằng lưng trên.'],
+        ['Squat thanh đòn nhịp chậm 4-1-1 (Tempo 4-1-1 Barbell Squat)', 'squat', 2, 'barbell', 'Cơ đùi trước, Mông, Kiểm soát ly tâm & Gân khớp', 'Hạ chậm đếm đủ 4 giây, dừng chết 1 giây ở đáy không nhún đà rồi đứng lên dứt khoát kiểm soát.', 'Tăng tốc đột ngột ở giây thứ 3 làm mất hiệu quả kiểm soát pha hạ.'],
+        ['Squat xuất phát từ chốt an toàn (Barbell Pin Squat)', 'squat', 4, 'barbell', 'Sức mạnh bùng nổ từ trạng thái chết, Đùi trước & Mông', 'Hạ thanh đòn nghỉ hoàn toàn 1 giây lên chốt an toàn ngang đáy Squat, giữ chặt áp lực bụng rồi đạp bung đứng lên.', 'Thả lỏng cơ lưng khi tạ chạm chốt khiến cột sống bị cong trước lúc đạp lên.'],
+        ['Squat một chân kê ghế thanh đòn (Barbell Bulgarian Split Squat)', 'squat', 3, 'barbell', 'Cơ mông lớn, Đùi trước, Ổn định khớp gối đơn bên', 'Kê mu bàn chân sau lên ghế thấp, đặt thanh đòn sau vai, hạ gối sau thẳng xuống gần chạm sàn và đẩy gót chân trước đứng lên.', 'Đứng quá sát ghế khiến gối trước bị ép gắt hoặc mất thăng bằng đổ người sang bên.'],
+        ['Bước chùng tiến thanh đòn sau vai (Barbell Walking Lunge)', 'squat', 3, 'barbell', 'Cơ mông lớn, Đùi trước, Đùi sau, Thăng bằng động', 'Bước tiến dài kiểm soát, hạ 2 gối góc 90°, đẩy dứt khoát từ chân trước tiến tiếp mà không kéo lê mũi chân sau.', 'Bước trên 1 đường thẳng như đi dây làm cơ thể lảo đảo sang hai bên.'],
+        ['Bước chùng tiến tại chỗ thanh đòn (Barbell Forward Lunge)', 'squat', 3, 'barbell', 'Cơ đùi trước, Lực phanh ly tâm, Cơ mông', 'Bước tiến về trước, hãm trọng tâm êm ái bằng chân trước rồi đạp mạnh ngược về vị trí đứng ban đầu.', 'Đập mạnh đầu gối sau xuống sàn hoặc để gót chân trước nhấc khỏi mặt đất.'],
+        ['Bước chùng chéo sau thanh đòn tập mông nhỡ (Barbell Curtsy Lunge)', 'squat', 3, 'barbell', 'Cơ mông nhỡ (Gluteus Medius), Mông lớn, Đùi trước', 'Bước chân sau chéo qua sau trục chân trụ một khoảng vừa phải, giữ hai hông hướng thẳng về trước để kéo giãn tối đa mặt ngoài mông.', 'Bước chéo quá sâu gây vặn xoắn khớp gối chân trụ.'],
+        ['Bước chùng ngang thanh đòn (Barbell Lateral Lunge)', 'squat', 3, 'barbell', 'Cơ đùi trong, Mông nhỡ, Đùi trước mặt phẳng trán', 'Bước rộng sang ngang, đẩy hông sâu ra sau về phía chân bước trong khi chân kia duỗi thẳng hoàn toàn giữ cả bàn chân áp sàn.', 'Đổ gối chân bước chụm vào trong hoặc gù tròn lưng trên.'],
+        ['Bước lên bục cao với thanh đòn (Barbell High Step-Up)', 'squat', 3, 'barbell', 'Cơ mông lớn, Đùi trước, Sức mạnh đơn bên', 'Đặt trọn bàn chân lên bục ngang gối, hơi nghiêng thân về trước và chỉ dùng lực chân trên đứng dậy không nhún chân dưới.', 'Dùng mũi chân dưới bật đà nhảy lên bục làm giảm tải cơ mông chân trên.'],
+        ['Squat ngang Cossack thanh đòn (Barbell Cossack Squat)', 'squat', 4, 'barbell', 'Linh hoạt khớp háng, Cơ đùi trong, Mông & Đùi trước', 'Đứng rộng chân, chuyển trọng tâm hạ sâu sang một bên giữ gót chân trụ áp sàn trong khi chân đối diện duỗi thẳng dựng mũi chân.', 'Nhón gót chân trụ hoặc đổ sập lưng trên gập sát đùi.'],
+        ['Hack Squat tựa thanh đòn Landmine (Landmine Hack Squat)', 'squat', 2, 'barbell', 'Cơ đùi trước (Quadriceps), Mông, Bảo vệ lưng dưới', 'Tựa đệm vai vào đầu thanh Landmine, đặt chân hơi tiến về trước và hạ sâu Squat theo cung trượt ổn định.', 'Khóa cứng khớp gối khi đứng lên hoặc đặt chân quá gần trục làm nhấc gót.'],
+        ['Squat ôm trước thanh đòn Landmine (Landmine Goblet / Front Squat)', 'squat', 2, 'barbell', 'Cơ đùi trước, Core phía trước, Mông', 'Ôm gọn đầu thanh đòn Landmine trước ngực, khuỷu tay khép sát thân, ngồi sâu giữ lưng thẳng tự nhiên.', 'Để khuỷu tay mở rộng sang ngang hoặc gù lưng trên ở đáy Squat.'],
+        ['Nhón bắp chân đứng với thanh đòn (Standing Barbell Calf Raise)', 'squat', 2, 'barbell', 'Cơ bụng chân (Gastrocnemius), Ổn định cổ chân', 'Đứng nửa bàn chân trước trên đĩa tạ hoặc bục thấp, hạ gót giãn sâu 2 giây rồi nhón tối đa lên ngón cái giữ 1 giây.', 'Nhún nảy quá nhanh tận dụng sức bật gân Achilles thay vì co cơ bắp chân.'],
+        ['Nhón bắp chân ngồi thanh đòn trên đùi (Seated Barbell Calf Raise)', 'squat', 2, 'barbell', 'Cơ dép (Soleus), Sức bền cổ chân', 'Ngồi trên ghế phẳng đặt thanh đòn có đệm lên đầu đùi gần gối, nhón gót đều biên độ lớn giữ gối vuông góc 90°.', 'Đặt thanh tạ quá sát hông làm giảm đòn bẩy tải lực xuống bắp chân.'],
+        ['Đẩy ngực nằm sàn thanh đòn (Barbell Floor Press)', 'push', 3, 'barbell', 'Cơ tay sau, Ngực giữa, Bảo vệ khớp vai', 'Nằm trên sàn hạ thanh đòn đến khi bắp tay chạm nhẹ sàn dừng 1 nhịp rồi đẩy bùng nổ lên để tăng sức mạnh pha khóa tay.', 'Đập mạnh khuỷu tay xuống sàn lấy đà bật ngược lên.'],
+        ['Đẩy ngực ghế dốc xuống thanh đòn (Barbell Decline Bench Press)', 'push', 3, 'barbell', 'Cơ ngực dưới (Lower Pectoralis), Tay sau, Vai trước', 'Cố định chân chắc vào đệm ghế dốc xuống 15–30°, hạ thanh đòn chạm nhẹ phần ngực dưới giữ khuỷu tay góc 45°.', 'Hạ thanh tạ quá cao về phía cổ hoặc để cổ tay gập ngửa ra sau.'],
+        ['Đẩy ngực thanh đòn nâng chân không điểm tựa (Barbell Larsen Press)', 'push', 3, 'barbell', 'Cơ ngực lớn, Tay sau, Core ổn định tối đa', 'Duỗi thẳng 2 chân lơ lửng ngang mặt ghế (không đạp sàn), ép chặt bả vai xuống ghế và đẩy thanh đòn hoàn toàn bằng thân trên.', 'Lắc lư hai chân sang hai bên làm mất ổn định trục thanh đòn.'],
+        ['Đẩy ngực thanh đòn dừng cách ngực 3cm (Barbell Spoto Press)', 'push', 3, 'barbell', 'Sức mạnh phát lực ngực, Kiểm soát bả vai & Tay sau', 'Hạ thanh đòn dừng lơ lửng cách ngực đúng 2–3cm giữ căng toàn bộ cơ ngực 2 giây rồi đẩy mạnh lên thẳng trục.', 'Thả lỏng cơ vai khiến thanh đòn tụt chạm ngực trong lúc đang giữ dừng.'],
+        ['Đẩy vai ngồi tựa lưng thanh đòn (Seated Barbell Overhead Press)', 'push', 3, 'barbell', 'Cơ vai trước & vai giữa (Deltoids), Tay sau', 'Ngồi tựa lưng thẳng góc 85°, hạ thanh đòn ngang cằm và đẩy thẳng qua đỉnh đầu mà không ưỡn tách lưng khỏi ghế.', 'Ngửa hẳn ngực biến bài đẩy vai thành đẩy ngực dốc lên.'],
+        ['Đẩy vai ngồi sàn duỗi chân thanh đòn (Barbell Z-Press)', 'push', 4, 'barbell', 'Cơ vai, Core dựng cột sống cực cao, Tay sau', 'Ngồi trực tiếp trên sàn mở chữ V hai chân thẳng hoàn toàn, gồng chặt bụng đẩy thanh đòn qua đầu mà không được ngả lưng.', 'Cong gập gối hoặc đổ ngửa người ra sau khi đẩy mức tạ nặng.'],
+        ['Đẩy vai sau gáy thanh đòn kiểm soát (Seated Behind-the-Neck Barbell Press)', 'push', 4, 'barbell', 'Cơ vai giữa, Cầu vai giữa, Di động khớp vai', 'Chỉ áp dụng khi khớp vai linh hoạt tốt: hạ thanh đòn ngang vành tai sau đầu, giữ cổ thẳng không rụt đầu về trước.', 'Chúi mạnh đầu về trước hoặc hạ thanh quá sâu gây chèn ép khớp vai.'],
+        ['Đẩy tay sau lai kiểu JM thanh đòn (Barbell JM Press)', 'push', 3, 'barbell', 'Cơ tay sau đầu dài & ngoài (Triceps), Sức mạnh khóa tạ', 'Hạ thanh đòn theo quỹ đạo hướng về phía cằm với khuỷu tay hơi dẫn về trước rồi đẩy duỗi tay sau dứt khoát.', 'Hạ lệch thành bài đẩy ngực thông thường hoặc mở khuỷu tay quá rộng.'],
+        ['Duỗi tay sau qua đầu đứng thanh EZ (Standing EZ-Bar Overhead Triceps Extension)', 'push', 3, 'barbell', 'Cơ tay sau đầu dài (Long Head Triceps)', 'Đứng chắc gồng bụng không võng lưng, giữ bắp tay ép gần tai, hạ thanh EZ sâu sau đầu rồi duỗi thẳng khuỷu tay.', 'Ưỡn mạnh thắt lưng ra sau hoặc mở toang hai khuỷu tay sang ngang.'],
+        ['Kéo thanh đòn cầm ngửa tay kiểu Yates (Underhand Barbell Yates Row)', 'pull', 3, 'barbell', 'Cơ lưng xô dưới (Lats), Bắp tay trước, Cơ trám', 'Đứng nghiêng thân khoảng 45°, cầm thanh đòn ngửa lòng bàn tay rộng bằng vai và kéo trượt sát đùi về phía bụng dưới.', 'Đứng quá thẳng biến thành nhún vai hoặc dùng đà hất thân người lên.'],
+        ['Kéo lưng nằm sấp Landmine tựa ghế dốc (Incline Landmine Chest-Supported Row)', 'pull', 2, 'barbell', 'Cơ lưng giữa, Xô, Giảm hoàn toàn áp lực lưng dưới', 'Nằm sấp tựa ngực lên ghế dốc trước đầu thanh Landmine, kéo mạnh tay cầm lên sát khung sườn và siết bả vai.', 'Nhấc ngực rời khỏi đệm ghế để ăn gian mức tạ nặng hơn.'],
+        ['Cuốn tay trước cầm sấp thanh đòn (Reverse-Grip Barbell Curl)', 'pull', 2, 'barbell', 'Cơ cánh tay quay (Brachioradialis), Cẳng tay, Tay trước', 'Cầm thanh đòn úp lòng bàn tay rộng bằng vai, khóa khuỷu tay sát hông và cuốn lên giữ cổ tay thẳng cứng.', 'Gập cong cổ tay xuống dưới hoặc đung đưa vai lấy đà kéo tạ.'],
+        ['Cuốn tay trước trên ghế Preacher thanh EZ (EZ-Bar Preacher Curl)', 'pull', 2, 'barbell', 'Cơ nhị đầu đầu ngắn (Short Head Biceps), Cơ cánh tay', 'Tựa sát toàn bộ mặt sau cánh tay lên đệm dốc ghế Preacher, hạ duỗi có kiểm soát 90% rồi cuốn lên siết chặt tay trước.', 'Nhấc mông khỏi ghế hoặc giật bả vai lên khi bắt đầu pha cuốn.'],
+        ['Cuốn tay trước nằm sấp ghế dốc thanh EZ (EZ-Bar Spider Curl)', 'pull', 3, 'barbell', 'Cơ tay trước đỉnh co rút tối đa (Peak Biceps)', 'Nằm sấp ngực tựa ghế dốc 45°, thả thẳng 2 cánh tay vuông góc sàn và cuốn thanh EZ lên giữ khuỷu tay bất động.', 'Đưa khuỷu tay lùi về phía sau thân làm giảm lực căng điểm đỉnh.'],
+        ['Cuốn tay trước kéo sát thân thanh đòn (Barbell Drag Curl)', 'pull', 3, 'barbell', 'Cơ nhị đầu đầu dài (Long Head Biceps), Vai sau', 'Kéo trượt thanh đòn thẳng đứng sát dọc bụng lên ngang ngực bằng cách chủ động đẩy khuỷu tay lùi về phía sau.', 'Đẩy khuỷu tay về trước biến thành bài cuốn tay trước thông thường.'],
+        ['Cuốn cổ tay ngồi cầm ngửa thanh đòn (Seated Barbell Wrist Curl)', 'pull', 1, 'barbell', 'Cơ gấp cổ tay & cẳng tay trong (Wrist Flexors)', 'Đặt mặt sau cẳng tay cố định trên đùi hoặc mặt ghế, để thanh đòn lăn xuống đầu ngón tay rồi cuốn mạnh cổ tay lên.', 'Nhấc cả cẳng tay rời khỏi điểm tựa trong lúc cuốn cổ tay.'],
+        ['Cuốn ngược cổ tay ngồi thanh đòn (Seated Barbell Reverse Wrist Curl)', 'pull', 1, 'barbell', 'Cơ duỗi cổ tay & cẳng tay ngoài (Wrist Extensors)', 'Đặt mặt trong cẳng tay lên đùi lòng bàn tay úp xuống, duỗi nâng mu bàn tay lên cao kiểm soát giúp cân bằng khớp khuỷu.', 'Dùng mức tạ quá nặng khiến chuyển động bị giật cục đau khớp cổ tay.'],
+
+        // === PHẦN 2: 45 BÀI TẬP TẠ ĐƠN (DUMBBELL) — MÔNG, CHÂN, VAI, NGỰC, LƯNG, TAY & CARRY ===
+        ['Nâng hông trên sàn đặt tạ đơn (Dumbbell Glute Bridge)', 'hinge', 1, 'dumbbell', 'Cơ mông lớn (Gluteus Maximus), Đùi sau, Core', 'Nằm ngửa gập gối, giữ tạ đơn chắc trên nếp hông, đạp gót nâng hông thẳng trục và siết mông mạnh 2 giây ở đỉnh.', 'Võng lưng dưới quá mức hoặc trượt chân quá xa mông làm dồn tải sang đùi sau.'],
+        ['Đẩy hông tư thế ếch tạ đơn tập mông (Dumbbell Frog Pump)', 'hinge', 1, 'dumbbell', 'Cơ mông lớn & Cơ xoay ngoài hông sâu', 'Nằm ngửa áp hai lòng bàn chân vào nhau mở rộng 2 đầu gối kiểu chân ếch, đặt tạ đơn lên hông và đẩy siết mông liên tục.', 'Ngửa cổ ra sau hoặc gồng lưng dưới thay vì cuộn nhẹ cằm nhìn về phía gối.'],
+        ['Đẩy hông chân so le tạ đơn (Dumbbell B-Stance Hip Thrust)', 'hinge', 2, 'dumbbell', 'Cơ mông lớn & Mông nhỡ đơn bên, Đùi sau', 'Tựa bả vai lên ghế, đặt tạ đơn lên hông bên chân làm việc, chân kia nhón gót hỗ trợ thăng bằng và đẩy căng hông.', 'Đẩy đều cả hai chân làm mất tính ưu tiên đơn bên của tư thế B-Stance.'],
+        ['Đẩy hông biên độ ngắn tạ đơn (Dumbbell Kas Glute Bridge)', 'hinge', 2, 'dumbbell', 'Cơ mông lớn cô lập tối ưu (Constant Tension)', 'Chỉ hạ hông chậm xuống khoảng 1/2 biên độ giữ lực căng liên tục vào cơ mông rồi đẩy khóa hông dứt khoát.', 'Đung đưa đầu gối ra vào hoặc hạ hông quá sâu xuống sát sàn.'],
+        ['Deadlift đứng rộng Sumo tạ đơn (Dumbbell Sumo Deadlift)', 'hinge', 2, 'dumbbell', 'Cơ mông lớn, Đùi trong (Adductors), Đùi sau', 'Đứng rộng chân, cầm 1 hoặc 2 tạ đơn treo thẳng giữa háng, đẩy hông ra sau lưng thẳng và siết mông đứng lên.', 'Gù tròn lưng dưới khi cố chạm tạ xuống tận sàn.'],
+        ['Deadlift chân thẳng tạ đơn (Dumbbell Stiff-Leg Deadlift)', 'hinge', 3, 'dumbbell', 'Cơ đùi sau (Hamstrings) kéo giãn tối đa, Mông lớn', 'Giữ gối gần như thẳng mềm (không khóa cứng), hạ tạ đơn sát ống chân cảm nhận kéo căng sâu mặt sau đùi.', 'Cong tròn cột sống thắt lưng ở nửa dưới biên độ.'],
+        ['Bước chùng lùi từ bục thấp tạ đơn (Dumbbell Deficit Reverse Lunge)', 'squat', 3, 'dumbbell', 'Cơ mông lớn (Tăng biên độ gập hông), Đùi trước', 'Đứng chân trụ trên bục/đĩa tạ cao 10cm, bước chân sau lùi sâu xuống sàn giúp kéo giãn sâu cơ mông chân trụ.', 'Nhún bật bằng chân sau thay vì kéo người đứng lên bằng gót chân trụ trên bục.'],
+        ['Squat Bulgaria kê bục chân trước tạ đơn (Deficit Dumbbell Bulgarian Split Squat)', 'squat', 4, 'dumbbell', 'Cơ mông lớn & Đùi trước toàn biên độ sâu', 'Kê chân trụ trên bục thấp 10cm, chân sau tựa ghế, hạ sâu vượt mức sàn tăng tối đa kích thích phát triển mông – đùi.', 'Mất kiểm soát thăng bằng hoặc đổ gối trước chụm vào trong.'],
+        ['Bước chùng tiến tại chỗ tạ đơn (Dumbbell Forward Lunge)', 'squat', 2, 'dumbbell', 'Cơ đùi trước, Lực phanh gối, Cơ mông', 'Cầm 2 tạ đơn dọc hông, bước tiến 1 chân hãm trọng tâm êm xuống góc 90° rồi đạp ngược mạnh về vị trí cũ.', 'Bước quá ngắn làm gót chân trước nhấc khỏi sàn và tăng áp lực gối.'],
+        ['Bước xuống bục kiểm soát tạ đơn (Dumbbell Eccentric Step-Down)', 'squat', 2, 'dumbbell', 'Cơ mông nhỡ, Cơ rộng trong đùi (VMO), Ổn định gối', 'Đứng một chân trên bục cao 20–30cm, hạ chậm chân kia chạm nhẹ gót xuống sàn trong 3 giây rồi đứng dậy.', 'Thả rơi người xuống sàn hoặc để hông bên chân tự do sệ hẳn xuống.'],
+        ['Squat trượt băng một chân tạ đơn (Dumbbell Skater Squat)', 'squat', 3, 'dumbbell', 'Cơ mông lớn, Đùi trước, Thăng bằng 1 chân', 'Cầm 2 tạ đơn nhẹ đưa ra trước đối trọng, hạ gối sau chạm nhẹ tấm đệm phía sau chân trụ rồi đứng dậy.', 'Ngồi đổ hẳn trọng lượng ra sau thay vì giữ áp lực trên chân trụ.'],
+        ['Squat gót cao chân hẹp tạ đơn (Heel-Elevated Narrow Dumbbell Squat)', 'squat', 2, 'dumbbell', 'Cơ đùi trước cô lập (Quadriceps Focus)', 'Kê gót cao 3–5cm, đứng hai chân hẹp hơn vai, cầm tạ đơn dọc hông và hạ sâu giữ thân người thẳng đứng.', 'Đổ người về trước quá nhiều làm mất trọng tâm cô lập đùi trước.'],
+        ['Squat ngang Cossack ôm tạ đơn (Dumbbell Goblet Cossack Squat)', 'squat', 3, 'dumbbell', 'Linh hoạt khớp háng, Đùi trong, Mông & Đùi trước', 'Ôm tạ đơn trước ngực làm đối trọng, hạ sâu sang từng bên giữ bàn chân trụ áp chặt sàn và mũi chân kia dựng thẳng.', 'Nhón gót chân trụ hoặc gù cong lưng dưới khi xuống đáy.'],
+        ['Squat gác vai hai tạ đơn phía trước (Double Dumbbell Front-Rack Squat)', 'squat', 3, 'dumbbell', 'Cơ đùi trước, Core phía trước, Mông', 'Gác 2 đầu tạ đơn lên vai trước, nâng cao khuỷu tay giữ lưng trên thẳng và thực hiện Squat toàn biên độ.', 'Hạ sụp khuỷu tay làm tạ đơn kéo vai đổ gập về trước.'],
+        ['Squat Sumo nhấp nhịp giữ căng tạ đơn (Dumbbell Sumo Pulse Squat)', 'squat', 2, 'dumbbell', 'Cơ đùi trong, Mông lớn (Sức bền chuyển hóa)', 'Hạ xuống đáy Sumo Squat, thực hiện 2 nhịp nhấp nhỏ trong vùng căng cơ cao nhất rồi mới đứng thẳng siết mông.', 'Đứng thẳng khóa khớp gối quá nhanh làm mất áp lực tích lũy.'],
+        ['Nhón bắp chân một chân cầm tạ đơn (Single-Leg Dumbbell Calf Raise)', 'squat', 2, 'dumbbell', 'Cơ bụng chân đơn bên, Cân bằng sức mạnh cổ chân', 'Một tay cầm tạ đơn cùng bên chân trụ, tay kia vịn nhẹ khung rack, nhón hết biên độ lên cao và hạ giãn sâu.', 'Lật nghiêng cổ chân sang mép ngoài thay vì đẩy qua khớp ngón chân cái.'],
+        ['Nhón bắp chân ngồi đặt tạ đơn trên gối (Seated Dumbbell Calf Raise)', 'squat', 1, 'dumbbell', 'Cơ dép (Soleus), Phục hồi gân Achilles', 'Ngồi trên ghế đặt 2 tạ đơn dựng đứng trên đầu gối, đặt mũi chân lên đĩa tạ rồi nhón lên hạ chậm 3 giây.', 'Nhấp nhanh nông biên độ không hạ giãn hết cơ bắp chân.'],
+        ['Ép ngực nằm ghế phẳng tạ đơn (Flat Dumbbell Chest Fly)', 'push', 2, 'dumbbell', 'Cơ ngực lớn kéo giãn toàn biên độ (Pectoralis Major)', 'Giữ khuỷu tay hơi cong cố định 15–20°, mở rộng hai tay theo vòng cung ngang ngực rồi ôm khép lại như ôm thân cây.', 'Duỗi thẳng khóa cứng khuỷu tay hoặc hạ tạ quá sâu gây căng giãn bao khớp vai trước.'],
+        ['Ép ngực ghế dốc lên tạ đơn (Incline Dumbbell Chest Fly)', 'push', 2, 'dumbbell', 'Cơ ngực trên (Clavicular Head), Vai trước', 'Chỉnh ghế dốc 30°, mở rộng cánh tay cảm nhận kéo căng phần ngực trên rồi ép khép tạ về trên đường xương ức trên.', 'Chỉnh ghế quá dốc 45–60° khiến cơ vai trước gánh phần lớn tải.'],
+        ['Đẩy ngực ép sát hai tạ đơn (Dumbbell Squeeze / Hex Press)', 'push', 2, 'dumbbell', 'Cơ ngực trong & giữa, Cơ tay sau', 'Ép chặt hai mặt tạ đơn dính sát vào nhau suốt toàn bộ pha hạ và đẩy lên để tối đa hóa lực co đẳng trường cơ ngực.', 'Tách rời hai quả tạ ra khi hạ xuống hoặc mở khuỷu tay quá ngang vai.'],
+        ['Kéo tạ đơn qua đầu nằm ghế (Dumbbell Pullover)', 'pull', 2, 'dumbbell', 'Cơ lưng xô (Lats), Cơ ngực lớn, Cơ răng trước (Serratus)', 'Nằm tựa lưng trên ghế, cầm 1 tạ đơn bằng hai tay, hạ vòng cung qua đầu trong khi giữ khung sườn ép xuống không ưỡn lưng.', 'Võng mạnh thắt lưng lên khỏi ghế khi cố hạ tạ xuống quá sâu.'],
+        ['Duỗi tay sau gập khuỷu ngang tạ đơn (Dumbbell Tate Press)', 'push', 3, 'dumbbell', 'Cơ tay sau đầu ngoài & giữa (Triceps)', 'Nằm ghế phẳng, giữ khuỷu tay mở ngang cố định, gập hạ đầu tạ chạm nhẹ ngực giữa rồi đẩy duỗi tay sau lên.', 'Hạ sụp khuỷu tay xuống hông biến thành bài đẩy ngực hẹp.'],
+        ['Nằm duỗi tay sau hai tạ đơn (Dumbbell Lying Triceps Extension)', 'push', 2, 'dumbbell', 'Cơ tay sau toàn diện (Triceps Brachii)', 'Nằm ghế phẳng, giữ bắp tay hơi nghiêng nhẹ ra sau đầu (100°), gập khuỷu hạ tạ ngang hai bên thái dương rồi duỗi thẳng.', 'Đung đưa bắp tay tới lui theo từng nhịp đẩy thay vì cố định khớp vai.'],
+        ['Duỗi tay sau hai tay qua đầu tạ đơn (Seated Overhead Two-Arm DB Triceps Extension)', 'push', 2, 'dumbbell', 'Cơ tay sau đầu dài (Long Head Triceps)', 'Ngồi thẳng lưng, hai tay ôm giữ đĩa trên của 1 tạ đơn, hạ sâu sau gáy giữ hai khuỷu tay khép gọn rồi đẩy thẳng lên.', 'Ưỡn lưng dưới hoặc để hai khuỷu tay dang rộng sang hai bên.'],
+        ['Duỗi tay sau một tay qua đầu tạ đơn (Single-Arm Overhead DB Triceps Extension)', 'push', 2, 'dumbbell', 'Cơ tay sau đầu dài đơn bên, Cân bằng hai tay', 'Cầm tạ đơn 1 tay đưa thẳng lên trần, tay kia có thể đỡ nhẹ bên bắp tay giữ trục thẳng, hạ sâu sau đầu rồi duỗi căng.', 'Nghiêng hẳn đầu sang bên để tránh tạ gây căng cơ cổ.'],
+        ['Đá tay sau gập thân tạ đơn (Dumbbell Triceps Kickback)', 'push', 1, 'dumbbell', 'Cơ tay sau đầu ngoài (Đỉnh co ngắn)', 'Gập thân tựa 1 tay lên ghế, kéo cố định khuỷu tay cao ngang thân người rồi duỗi thẳng cẳng tay về sau siết 1 giây.', 'Hạ thấp khuỷu tay và vung đung đưa cả cánh tay theo quán tính.'],
+        ['Bay vai ngang đứng tạ đơn (Standing Dumbbell Lateral Raise)', 'push', 2, 'dumbbell', 'Cơ vai giữa (Lateral Deltoid)', 'Hơi nghiêng thân 10°, nâng tạ đơn theo mặt phẳng bả vai (hơi chéo trước 30°) đến ngang vai với khuỷu tay dẫn hướng.', 'Nhún cầu vai sát tai hoặc văng lưng dưới lấy đà hất tạ quá nặng.'],
+        ['Bay vai ngang ngồi kiểm soát tạ đơn (Seated Dumbbell Lateral Raise)', 'push', 2, 'dumbbell', 'Cơ vai giữa cô lập không dùng đà chân', 'Ngồi thẳng ở mép ghế, thả tạ dừng hẳn bên đùi mỗi nhịp rồi nâng chậm sang ngang lên ngang vai và hạ 3 giây.', 'Ngả người ra sau hoặc vung tạ chạm mạnh vào nhau ở đáy biên độ.'],
+        ['Bay vai ngang nghiêng người bám cột (Leaning Single-Arm DB Lateral Raise)', 'push', 3, 'dumbbell', 'Cơ vai giữa (Tăng tải ở nửa dưới biên độ)', 'Một tay bám chắc trụ khung rack và nghiêng thân 25–30° ra ngoài, tay kia nâng tạ ngang vai tạo lực căng ngay từ đáy.', 'Đung đưa thân người theo từng lần lặp thay vì giữ góc nghiêng cố định.'],
+        ['Nâng vai trước luân phiên tạ đơn (Alternating Dumbbell Front Raise)', 'push', 1, 'dumbbell', 'Cơ vai trước (Anterior Deltoid), Core chống ưỡn', 'Đứng thẳng gồng bụng, nâng lần lượt từng tạ đơn tay trung lập (ngón cái hướng lên) đến ngang tầm mắt rồi hạ chậm.', 'Ngả lưng ra sau khi nâng tạ lên cao vượt đỉnh đầu.'],
+        ['Nâng tay chữ Y nằm sấp ghế dốc (Incline Dumbbell Y-Raise)', 'pull', 1, 'dumbbell', 'Cơ thang dưới (Lower Traps), Vai giữa & sau, Ổn định bả vai', 'Nằm sấp trên ghế dốc 30–45°, dùng tạ nhẹ nâng thẳng 2 tay tạo chữ Y ngón cái hướng lên và siết phần lưng giữa dưới.', 'Dùng tạ quá nặng khiến cơ thang trên gồng cứng nhún sát tai.'],
+        ['Xoay vai đẩy tạ đơn kiểu Cuba (Dumbbell Cuban Press)', 'pull', 2, 'dumbbell', 'Nhóm cơ chóp xoay vai (Rotator Cuff), Vai giữa & sau', 'Kéo khuỷu tay ngang vai (90°), xoay ngoài cẳng tay dựng thẳng đứng rồi đẩy nhẹ lên trên và hạ ngược quy trình chậm.', 'Chuyển động quá nhanh giật cục làm quá tải gân cơ chóp xoay.'],
+        ['Nằm sấp nâng vai chữ I-T-W tạ nhẹ (Prone Dumbbell I-T-W Raise)', 'pull', 1, 'dumbbell', 'Cơ thang giữa/dưới, Cơ trám, Phục hồi tư thế gù vai', 'Nằm sấp trên ghế dốc hoặc sàn, thực hiện chậm chuỗi nâng tay hình chữ I, chữ T và chữ W giữ cằm thu gọn.', 'Ngẩng cao đầu nhìn thẳng về trước làm nén cột sống cổ.'],
+        ['Kéo mặt gập thân với hai tạ đơn (Bent-Over Dumbbell Face Pull)', 'pull', 2, 'dumbbell', 'Cơ vai sau, Cơ xoay ngoài vai, Cơ trám', 'Gập hông 45°, kéo hai tạ đơn hướng về hai bên tai kết hợp mở khuỷu tay cao và xoay ngoài cổ tay ở điểm đỉnh.', 'Kéo tạ về phía bụng biến thành bài kéo lưng thông thường.'],
+        ['Bay vai sau đứng gập thân tạ đơn (Bent-Over Dumbbell Reverse Fly)', 'pull', 2, 'dumbbell', 'Cơ vai sau (Posterior Deltoid), Cơ trám lưng trên', 'Gập thân gần song song sàn, lưng thẳng, mở rộng hai tay sang ngang dẫn bằng mặt sau bàn tay và không giật lưng.', 'Dựng thân người lên xuống theo nhịp để hất tạ lên cao.'],
+        ['Kéo tạ đơn luân phiên kiểu Khỉ đột (Dumbbell Gorilla Row)', 'pull', 3, 'dumbbell', 'Cơ lưng xô, Core chống xoay, Sức bền chuỗi sau', 'Đứng rộng chân hạ hông tư thế bán Squat, đặt 2 tạ đơn trên sàn giữa chân, ấn mạnh 1 tay giữ trụ trong khi tay kia kéo mạnh về hông.', 'Xoay vẹo vai quá mức hoặc cong tròn lưng dưới khi mệt.'],
+        ['Kéo tạ đơn tư thế Plank (Dumbbell Renegade Row)', 'pull', 3, 'dumbbell', 'Core chống xoay tối đa, Lưng xô, Vai ổn định', 'Vào tư thế Plank cao chống tay trên 2 tạ đơn lục giác, đứng chân rộng, siết chặt mông bụng rồi kéo từng tạ sát hông không lắc hông.', 'Xoay nghiêng hông lên cao mỗi lần nhấc tay kéo tạ.'],
+        ['Cuốn tay trước xoay cổ tay kiểu Zottman (Dumbbell Zottman Curl)', 'pull', 2, 'dumbbell', 'Cơ nhị đầu, Cơ cánh tay quay & Cẳng tay toàn diện', 'Cuốn tạ lên với lòng bàn tay ngửa, xoay úp lòng bàn tay ở đỉnh rồi hạ chậm 3 giây để phát triển đồng thời cẳng tay.', 'Hạ tạ quá nhanh ở pha cầm sấp làm mất tác dụng phát triển cẳng tay.'],
+        ['Cuốn tay trước tập trung ngồi tạ đơn (Dumbbell Concentration Curl)', 'pull', 2, 'dumbbell', 'Cơ nhị đầu cánh tay cô lập tối đa (Peak Biceps)', 'Ngồi mở gối, tỳ cố định mặt sau khuỷu tay vào mặt trong đùi, cuốn tạ lên sát vai và xoay nhẹ ngón út hướng lên.', 'Dùng vai kéo giật thân người lên thay vì chỉ gập khớp khuỷu.'],
+        ['Cuốn tay trước nằm sấp ghế dốc tạ đơn (Dumbbell Spider Curl)', 'pull', 2, 'dumbbell', 'Cơ nhị đầu đầu ngắn, Căng tối đa ở đỉnh biên độ', 'Nằm sấp tựa ngực lên ghế dốc 45°, để 2 cánh tay buông thẳng tự do trước ghế rồi cuốn đồng thời hai tạ đơn lên.', 'Đẩy khuỷu tay lùi về sau hoặc đung đưa thân người trên ghế.'],
+        ['Cuốn búa chéo trước ngực tạ đơn (Cross-Body Dumbbell Hammer Curl)', 'pull', 2, 'dumbbell', 'Cơ cánh tay (Brachialis), Cẳng tay, Đầu dài tay trước', 'Đứng thẳng cầm tạ trung lập, cuốn chéo từng quả tạ hướng về phía vai đối diện giữ khuỷu tay áp sát cạnh sườn.', 'Xoay vặn cả thân trên theo hướng tay cuốn tạ.'],
+        ['Cuốn tay trước kiểu Bồi bàn cầm một tạ đơn (Dumbbell Waiter Curl)', 'pull', 2, 'dumbbell', 'Cơ nhị đầu đầu ngắn cô lập (Giảm lực gập cổ tay)', 'Dùng hai lòng bàn tay ngửa đỡ phẳng dưới một đầu đĩa của 1 tạ đơn, cuốn thẳng lên ngang vai giữ mặt đĩa luôn song song trần.', 'Gập cổ tay móc ngón tay vào đầu đĩa làm giảm kích hoạt bắp tay trước.'],
+        ['Nhún cầu vai tạ đơn hai bên (Standing Dumbbell Trap Shrug)', 'pull', 2, 'dumbbell', 'Cơ thang trên (Upper Trapezius), Sức mạnh nắm giữ', 'Cầm 2 tạ đơn nặng dọc thân, nhấc thẳng hai vai hướng lên phía tai dừng siết 2 giây ở đỉnh rồi hạ giãn hết biên độ.', 'Xoay tròn khớp vai về trước/sau gây áp lực thừa không cần thiết lên khớp vai.'],
+        ['Đi bộ xách tạ đơn một bên (Single-Arm Dumbbell Suitcase Carry)', 'mobility', 2, 'dumbbell', 'Cơ vuông thắt lưng (QL), Cơ chéo bụng, Mông nhỡ, Lực nắm', 'Xách 1 tạ đơn nặng ở một bên tay, đi chậm từng bước giữ hai vai và hai hông cân bằng tuyệt đối như đang xách 2 bên.', 'Nghiêng hẳn thân sang bên không cầm tạ hoặc bước nhanh mất kiểm soát.'],
+        ['Đi bộ giữ tạ đơn thẳng tay trên đầu (Dumbbell Overhead Waiter Carry)', 'mobility', 3, 'dumbbell', 'Ổn định khớp vai (Scapular Upward Rotation), Core chống ưỡn', 'Đẩy 1 hoặc 2 tạ đơn thẳng khóa khuỷu trên đỉnh đầu, ép xương sườn xuống, đi chậm 20–30m giữ bắp tay sát mang tai.', 'Ưỡn mạnh thắt lưng hoặc để khuỷu tay chùng cong khi mỏi vai.'],
+
+        // === PHẦN 3: 45 BÀI TẬP DÂY BAND KHÁNG LỰC (MINI-BAND & LONG LOOP BAND) — MÔNG, HÔNG, THÂN TRÊN & PHỤC HỒI ===
+        ['Ngồi mở đùi với dây kháng lực tập mông nhỡ (Seated Banded Hip Abduction)', 'hinge', 1, 'band', 'Cơ mông nhỡ (Gluteus Medius) & Mông bé', 'Ngồi mép ghế vòng dây mini-band ngay trên đầu gối, hơi đổ thân về trước 15° rồi mở mạnh hai gối sang ngang giữ 1 giây.', 'Lật ngửa hẳn bàn chân lên khỏi sàn hoặc ngả gù lưng ra sau.'],
+        ['Đứng đá ngang mở hông dây kháng lực (Standing Banded Hip Abduction)', 'hinge', 1, 'band', 'Cơ mông nhỡ (Gluteus Medius), Ổn định hông đứng', 'Vòng dây mini-band quanh cổ chân, tay vịn nhẹ tường giữ thân thẳng đứng, đá thẳng 1 chân sang ngang mũi chân hướng thẳng về trước.', 'Nghiêng hẳn thân trên sang bên đối diện hoặc xoay mũi chân hướng lên trần.'],
+        ['Nằm nghiêng nâng chân với dây kháng lực (Side-Lying Banded Hip Abduction)', 'hinge', 1, 'band', 'Cơ mông nhỡ (Gluteus Medius) cô lập cao', 'Nằm nghiêng thân thẳng trục, vòng dây band quanh cổ chân hoặc trên gối, nâng chân trên hơi chếch về sau 10° để tránh cơ TFL bù trừ.', 'Đá chân chếch về phía trước hoặc ngửa khung chậu lăn về sau.'],
+        ['Mở vỏ sò nằm nghiêng dây mini-band (Banded Side-Lying Clamshell)', 'hinge', 1, 'band', 'Cơ mông nhỡ & Nhóm xoay ngoài khớp háng', 'Nằm nghiêng gập hông 45° và gối 90°, quấn mini-band trên gối, giữ 2 bàn chân chạm nhau rồi mở gối trên lên cao không lật hông.', 'Lật ngửa cả phần hông và lưng dưới ra sau để mở gối cao hơn.'],
+        ['Mở vỏ sò ngược xoay trong hông dây band (Banded Reverse Clamshell)', 'hinge', 1, 'band', 'Cơ xoay trong hông, Mông nhỡ sợi trước', 'Nằm nghiêng kẹp chặt hai đầu gối vào nhau, vòng dây band quanh cổ chân rồi nâng bàn chân trên tách lên cao hướng trần.', 'Tách rời hai đầu gối hoặc gồng thắt lưng bù trừ.'],
+        ['Đi bộ quái vật tiến lùi dây mini-band (Banded Monster Walk Forward & Back)', 'squat', 1, 'band', 'Cơ mông nhỡ, Cơ mông lớn, Ổn định trục gối', 'Đặt dây band quanh cổ chân hoặc trên gối, hạ tư thế nửa Squat, bước tiến và lùi chéo rộng giữ dây luôn căng không chụm chân.', 'Đứng thẳng đuột khóa gối hoặc đung đưa vai lắc sang hai bên.'],
+        ['Đi bộ quái vật chéo góc 45° dây band (Diagonal Banded Monster Walk)', 'squat', 2, 'band', 'Cơ mông nhỡ & Mông lớn đa mặt phẳng', 'Hạ trọng tâm thấp, bước chân chếch góc 45° tiến lên rồi thu chân sau về độ rộng bằng vai liên tục giữ độ căng dây.', 'Để đầu gối đổ chụm vào trong theo lực kéo của dây band.'],
+        ['Đứng đá mông sau với dây kháng lực (Standing Banded Glute Kickback)', 'hinge', 1, 'band', 'Cơ mông lớn (Gluteus Maximus), Cân bằng chân trụ', 'Quấn dây band quanh cổ chân, hai tay vịn nhẹ tường hơi nghiêng thân 15°, đạp thẳng chân ra sau siết chặt mông không võng lưng.', 'Ưỡn cong thắt lưng để cố đá chân lên thật cao.'],
+        ['Quỳ bốn điểm đá mông sau dây band (Quadruped Banded Glute Kickback)', 'hinge', 1, 'band', 'Cơ mông lớn cô lập, Core chống võng lưng', 'Chống 2 tay và 2 gối trên thảm, móc dây band vào 1 lòng bàn chân và đầu gối kia, đạp mạnh gót chân thẳng ra sau siết mông.', 'Sệ võng bụng xuống sàn hoặc vặn lệch hông sang một bên.'],
+        ['Quỳ bốn điểm mở gối ngang dây band (Banded Quadruped Fire Hydrant)', 'hinge', 1, 'band', 'Cơ mông nhỡ, Mông lớn, Chống xoay thân trên', 'Quỳ 4 điểm quấn mini-band trên 2 gối, gồng chắc bụng giữ hai khuỷu tay thẳng và mở ngang 1 gối sang bên cao nhất có thể.', 'Cong khuỷu tay bên đối diện làm nghiêng vẹo toàn bộ thân trên.'],
+        ['Nâng hông một chân có dây mini-band (Single-Leg Banded Glute Bridge)', 'hinge', 2, 'band', 'Cơ mông lớn & Mông nhỡ đơn bên, Chống sụp hông', 'Quấn dây mini-band trên gối, nằm ngửa nhấc 1 chân vuông góc, đạp gót chân trụ đẩy hông thẳng lên cao và giữ cân bằng chậu.', 'Để bên hông chân tự do tụt thấp hơn chân trụ khi ở đỉnh.'],
+        ['Đẩy hông tư thế ếch dây mini-band (Banded Frog Pump)', 'hinge', 1, 'band', 'Cơ mông lớn & Mông nhỡ (Cảm nhận đốt cơ mạnh)', 'Quấn mini-band trên gối, áp sát 2 lòng bàn chân mở rộng 2 gối chống lại lực dây và đẩy hông nhịp cao siết mông liên tục.', 'Để lực dây kéo khép hai đầu gối vào giữa khi đẩy lên.'],
+        ['Đẩy hông tựa ghế với dây kháng lực dài (Bench Banded Hip Thrust)', 'hinge', 2, 'band', 'Cơ mông lớn (Lực cản tăng mạnh nhất ở đỉnh)', 'Tựa lưng trên vào ghế, kéo căng dây kháng lực dài vòng qua hông và cố định hai đầu dưới chân ghế hoặc hai bàn chân, đẩy siết mông.', 'Đẩy ngược đầu ngửa cổ ra sau thay vì giữ cằm thu gọn nhìn thẳng trước.'],
+        ['Kéo luồn hông với dây kháng lực dài (Banded Hip Pull-Through)', 'hinge', 2, 'band', 'Chuỗi cơ sau (Mông lớn, Đùi sau), Bản lề hông chuẩn', 'Cố định dây band ở điểm thấp sau lưng, đứng quay lưng cầm dây luồn giữa 2 chân, đẩy hông sâu ra sau rồi siết mông đẩy hông thẳng đứng.', 'Dùng tay kéo dây lên thay vì giữ 2 cánh tay thẳng hoàn toàn và phát lực từ hông.'],
+        ['Deadlift kiểu RDL với dây kháng lực dài (Long-Band Romanian Deadlift)', 'hinge', 2, 'band', 'Cơ đùi sau, Mông lớn, Dựng sống thắt lưng', 'Đứng hai chân dẫm lên giữa dây band dài, hai tay nắm thấp hai bên vòng dây tạo lực căng, gập hông sâu lưng thẳng rồi đứng lên siết mông.', 'Đứng quá hẹp hoặc cầm dây quá lỏng khiến nửa dưới biên độ không có kháng lực.'],
+        ['Gập hông Good Morning dây kháng lực dài (Banded Good Morning)', 'hinge', 2, 'band', 'Cơ đùi sau, Mông, Lưng dưới (Khởi động chuỗi sau)', 'Đứng dẫm lên dây band dài, vòng đầu dây qua sau gáy (giữ hai tay ghì dây trước vai), đẩy hông ra sau lưng thẳng rồi siết mông đứng thẳng.', 'Để dây kéo gập đốt sống cổ xuống thay vì đặt gọn trên đệm cơ thang.'],
+        ['Squat Sumo với dây kháng lực dài (Long-Band Sumo Squat)', 'squat', 2, 'band', 'Cơ đùi trong, Mông lớn, Đùi trước', 'Đứng chân rộng dẫm lên dây band dài, vòng đầu dây qua hai vai, hạ sâu Sumo Squat và đạp bung thắng lực căng tăng dần ở đỉnh.', 'Chụm đầu gối vào trong hoặc gù lưng trên dưới áp lực dây.'],
+        ['Bước chùng tại chỗ dây kháng lực dài (Banded Split Squat)', 'squat', 2, 'band', 'Cơ đùi trước, Mông lớn, Sức mạnh đơn bên', 'Dẫm chân trước lên dây band dài, vòng dây qua vai, hạ gối sau thẳng xuống gần sàn rồi đạp mạnh chân trước đứng thẳng.', 'Để dây trượt lệch khỏi lòng bàn chân trước gây bật dây.'],
+        ['Squat Bulgaria với dây kháng lực dài (Banded Bulgarian Split Squat)', 'squat', 3, 'band', 'Cơ mông lớn, Đùi trước (Tải tăng dần theo pha đứng)', 'Kê chân sau lên ghế, dẫm chân trụ lên dây band dài vòng qua vai, hạ sâu kiểm soát rồi đứng dậy thắng lực đàn hồi của dây.', 'Ngả người ra sau hoặc mất trục thẳng hàng của gối chân trụ.'],
+        ['Duỗi gối cuối biên độ phục hồi dây band (Banded Terminal Knee Extension - TKE)', 'squat', 1, 'band', 'Cơ rộng trong đùi (VMO), Phục hồi khớp gối', 'Cố định dây band ngang tầm gối, luồn dây ra sau khoeo gối chân tập, hơi chùng gối rồi siết mạnh đùi trước duỗi thẳng khóa nhẹ gối.', 'Nhấc gót chân trụ hoặc xoay hông hỗ trợ lực duỗi gối.'],
+        ['Ngồi gập đùi sau với dây kháng lực (Seated Banded Hamstring Curl)', 'hinge', 1, 'band', 'Cơ đùi sau (Hamstrings) cô lập, Bảo vệ khớp gối', 'Ngồi trên ghế, cố định dây band ở điểm thấp phía trước móc vào cổ chân, gập mạnh gót chân kéo xuống dưới gầm ghế và giữ 1 giây.', 'Nhấc đùi rời khỏi mặt ghế hoặc ngả người ra sau lấy đà kéo.'],
+        ['Nằm sấp cuốn đùi sau dây kháng lực (Prone Banded Leg Curl)', 'hinge', 1, 'band', 'Cơ đùi sau (Hamstrings), Kiểm soát không võng hông', 'Nằm sấp trên thảm, móc dây band cố định thấp vào cổ chân, ép sát hai xương hông xuống sàn và gập gót chân về phía mông.', 'Nhấc bổng phần hông lên khỏi sàn mỗi khi gập đùi sau.'],
+        ['Mở biên độ cổ chân kéo dây kháng lực (Banded Ankle Dorsiflexion Mobilization)', 'mobility', 1, 'band', 'Khớp cổ chân (Talocrural Joint), Cải thiện độ sâu Squat', 'Cố định dây band thấp phía sau, quấn vòng dây ngay dưới nếp gấp cổ chân trước, quỳ 1 gối và đẩy nhẹ gối trượt xa qua mũi chân giữ gót áp sàn.', 'Đặt dây quá cao lên ống đồng hoặc để gót chân nhấc khỏi sàn.'],
+        ['Chống đẩy tăng tải dây kháng lực sau lưng (Banded Push-Up)', 'push', 3, 'band', 'Cơ ngực lớn, Tay sau, Vai trước (Tải đỉnh cao)', 'Quấn dây band dài vòng qua lưng trên và kẹp hai đầu dưới hai lòng bàn tay, thực hiện chống đẩy chuẩn thắng lực căng dây khi đẩy lên.', 'Để dây trượt lên vùng cổ hoặc võng sệ thắt lưng khi mệt.'],
+        ['Đẩy ngực chéo lên với dây kháng lực (Banded Incline Chest Press)', 'push', 2, 'band', 'Cơ ngực trên (Upper Chest), Vai trước, Tay sau', 'Cố định dây band ở điểm thấp sau lưng (hoặc dẫm chân sau lên dây), đẩy hai tay chéo lên góc 35–45° và ép ngực trên ở đỉnh.', 'Nhún cầu vai sát tai hoặc ưỡn cong lưng dưới.'],
+        ['Ép ngực đứng với dây kháng lực (Standing Banded Chest Fly)', 'push', 2, 'band', 'Cơ ngực lớn (Lực căng tối đa ở điểm khép tay)', 'Cố định dây band ngang ngực sau lưng, đứng bước chân so le vững chắc, ôm khép hai cánh tay theo vòng cung gặp nhau trước ngực.', 'Đổ sập vai về trước hoặc gập khuỷu tay biến thành động tác đẩy.'],
+        ['Đẩy vai đứng với dây kháng lực dài (Standing Banded Overhead Press)', 'push', 2, 'band', 'Cơ vai trước & giữa, Tay sau, Core chống ưỡn', 'Đứng hai chân dẫm lên giữa dây band dài, cầm đầu dây ngang vai và đẩy thẳng lên qua đầu giữ bụng gồng cứng.', 'Ưỡn mạnh lưng dưới ra sau khi dây căng nhất ở đỉnh.'],
+        ['Bay vai ngang với dây kháng lực (Banded Lateral Raise)', 'push', 1, 'band', 'Cơ vai giữa (Lateral Deltoid)', 'Đứng dẫm 1 hoặc 2 chân lên dây band dài (nhẹ–vừa), nâng hai tay sang ngang lên bằng vai dừng 1 giây rồi hạ kiểm soát.', 'Nhấc vai sát tai hoặc gập cổ tay cong về trước.'],
+        ['Nâng vai trước với dây kháng lực (Banded Front Raise)', 'push', 1, 'band', 'Cơ vai trước (Anterior Deltoid), Core ổn định', 'Dẫm hai chân lên dây band nhẹ, cầm dây rộng bằng vai và nâng thẳng hai tay ra trước lên ngang tầm vai.', 'Ngả người về sau lấy đà khi lực căng dây tăng cao.'],
+        ['Xoay ngoài khớp vai khuỷu 90° dây band (Banded Shoulder External Rotation)', 'pull', 1, 'band', 'Cơ dưới gai & Tròn bé (Rotator Cuff), Phục hồi vai', 'Kẹp nhẹ khăn mỏng giữa khuỷu tay và sườn (góc 90°), cố định dây ngang eo và xoay mở cẳng tay ra ngoài chậm rãi.', 'Tách rời khuỷu tay khỏi hông hoặc xoay cả thân người hỗ trợ.'],
+        ['Xoay trong khớp vai khuỷu 90° dây band (Banded Shoulder Internal Rotation)', 'pull', 1, 'band', 'Cơ dưới vai (Subscapularis), Cân bằng chóp xoay', 'Giữ khuỷu tay ép sát sườn góc 90°, kéo xoay cẳng tay từ ngoài vào chạm ngang bụng rồi trả chậm kiểm soát.', 'Gập cổ tay hoặc kéo vai đổ về phía trước.'],
+        ['Kéo mặt mở vai với dây kháng lực (Banded Face Pull)', 'pull', 1, 'band', 'Cơ vai sau, Cơ xoay ngoài vai, Cơ thang giữa', 'Cố định dây band ngang tầm mặt, kéo tách hai đầu dây về phía hai bên tai sao cho bàn tay xoay vượt ra sau khuỷu tay.', 'Kéo thấp về phía cổ họng với khuỷu tay tụt thấp hơn cổ tay.'],
+        ['Kéo xô chéo cao xuống thấp dây band (High-to-Low Banded Lat Row)', 'pull', 2, 'band', 'Cơ lưng xô dưới (Lats), Cơ trám, Core', 'Cố định dây ở điểm cao, đứng hoặc quỳ 1 gối, kéo khuỷu tay xuôi theo đường chéo về sát cạnh hông và ép chặt xô.', 'Rụt cổ nhún vai hoặc xoay nghiêng lưng dưới khi kéo.'],
+        ['Ngồi duỗi chân kéo lưng dây kháng lực (Seated Banded Cable-Style Row)', 'pull', 1, 'band', 'Cơ lưng giữa, Cơ trám, Cơ lưng xô', 'Ngồi sàn duỗi thẳng nhẹ hai chân, vòng dây band quanh hai lòng bàn chân, giữ lưng thẳng đứng và kéo hai khuỷu tay về sát sườn.', 'Ngả người ra sau quá đà hoặc gù tròn lưng dưới.'],
+        ['Kéo xô một tay từ trên cao dây band (Single-Arm Banded Lat Pulldown)', 'pull', 2, 'band', 'Cơ lưng xô đơn bên, Cân bằng hai bên lưng', 'Cố định dây band trên cao, quỳ 1 gối, kéo mạnh 1 khuỷu tay thẳng xuống sát mạn sườn giữ thân người thẳng vững.', 'Nghiêng hẳn thân trên sang bên kéo để rút ngắn biên độ.'],
+        ['Ép xô thẳng tay với dây kháng lực (Banded Straight-Arm Pulldown)', 'pull', 2, 'band', 'Cơ lưng xô cô lập (Lats), Core chống ưỡn', 'Cố định dây band trên cao, hơi gập hông 20°, giữ hai cánh tay thẳng khóa nhẹ khuỷu rồi ép mạnh dây xuống chạm đùi trước.', 'Gập khuỷu tay biến thành động tác ép tay sau hoặc gù vai.'],
+        ['Kéo lưng gập thân với dây kháng lực dài (Banded Bent-Over Row)', 'pull', 2, 'band', 'Cơ lưng giữa, Xô, Dựng sống đẳng trường', 'Dẫm hai chân rộng lên dây band dài, gập thân 45° lưng thẳng, nắm thấp hai bên dây và kéo mạnh hai khuỷu tay về hông.', 'Đứng dựng người dậy trong lúc kéo khi lực dây căng mạnh.'],
+        ['Kích hoạt bả vai chữ W-Y-T dây band (Banded W-Y-T Scapular Activation)', 'pull', 1, 'band', 'Cơ thang giữa/dưới, Vai sau, Sửa gù vai văn phòng', 'Cầm dây band nhẹ trước ngực thực hiện lần lượt động tác kéo tách chữ W, chữ Y và chữ T giữ cổ thư giãn không nhún vai.', 'Ưỡn bụng về trước khi đưa dây lên tư thế chữ Y.'],
+        ['Cuốn tay trước với dây kháng lực dài (Standing Banded Bicep Curl)', 'pull', 1, 'band', 'Cơ nhị đầu cánh tay (Tăng tải mạnh ở đỉnh co)', 'Đứng dẫm 2 chân lên dây band dài, khóa hai khuỷu tay sát hông và cuốn hai tay ngửa lên vai rồi hạ chậm 2 giây.', 'Đưa khuỷu tay về trước hoặc đung đưa lưng dưới lấy đà.'],
+        ['Cuốn tay trước kiểu búa dây kháng lực (Banded Hammer Curl)', 'pull', 1, 'band', 'Cơ cánh tay (Brachialis), Cẳng tay, Tay trước', 'Dẫm chân lên dây band dài, cầm dây lòng bàn tay hướng vào nhau (ngón cái hướng lên) và cuốn gọn lên ngang vai.', 'Mở rộng hai khuỷu tay sang ngang hoặc xoay cổ tay.'],
+        ['Duỗi tay sau qua đầu dây kháng lực (Banded Overhead Triceps Extension)', 'push', 2, 'band', 'Cơ tay sau đầu dài (Long Head Triceps)', 'Dẫm chân sau lên một đầu dây band dài, kéo vòng dây lên sau lưng và dùng hai tay duỗi thẳng khuỷu tay hướng lên trần.', 'Ưỡn cong thắt lưng hoặc mở toang hai khuỷu tay ra hai bên.'],
+        ['Ép tay sau xuống với dây kháng lực (Banded Triceps Pushdown)', 'push', 1, 'band', 'Cơ tay sau đầu ngoài & giữa, Phục hồi khớp khuỷu', 'Cố định dây band trên cao, ép cố định hai khuỷu tay sát cạnh sườn và duỗi thẳng mạnh cẳng tay xuống tách nhẹ hai đầu dây ở đáy.', 'Đưa khuỷu tay trượt lên xuống hoặc cúi gập người đè trọng lượng lên dây.'],
+        ['Đẩy thẳng kháng xoay động dây band (Dynamic Banded Pallof Press)', 'rotation', 2, 'band', 'Cơ ngang bụng (TVA), Cơ chéo bụng kháng xoay', 'Cố định dây ngang ngực bên hông, đứng chắc giữ hai tay giữa xương ức rồi đẩy thẳng tay ra trước giữ 2 giây không để dây kéo xoay thân.', 'Xoay vai hướng về phía điểm neo dây hoặc nhún cầu vai lên cao.'],
+        ['Bọ chết kéo căng dây kháng lực (Banded Tension Dead Bug)', 'balance', 2, 'band', 'Core sâu, Cơ xô liên kết bụng (Anterior Sling)', 'Nằm ngửa cầm dây band cố định sau đầu kéo căng thẳng về phía gối để khóa cứng bụng, rồi duỗi hạ luân phiên từng chân sát sàn.', 'Để thắt lưng nhấc hở lên khỏi mặt sàn khi duỗi chân xuống thấp.'],
+        ['Nâng gối kháng lực cơ gập hông dây mini-band (Banded Psoas / Hip Flexor March)', 'balance', 1, 'band', 'Cơ thắt lưng chậu (Iliopsoas), Cơ bụng sâu, Chạy bộ', 'Vòng dây mini-band quanh giữa hai bàn chân (đứng hoặc nằm ngửa), nâng dứt khoát 1 đầu gối cao quá hông giữ mũi chân gập lên 2 giây.', 'Ngả người ra sau hoặc xoay lệch khung chậu khi kéo gối lên cao.'],
+      ];
+
+      // Hàm chuyển đổi danh mục 486 bài tập chuẩn khoa học (300 nền tảng + 50 SQA + 136 BB/DB/Band) thành đối tượng đầy đủ
       function buildScientificExercises() {
         const baseTuples = [...SCIENTIFIC_EXERCISES_PART_A, ...SCIENTIFIC_EXERCISES_PART_B];
         const mapTuple = (t, id) => {
@@ -910,7 +1074,8 @@
         };
         const baseList = baseTuples.map((t, index) => mapTuple(t, `ex-sci-${String(index + 1).padStart(3, '0')}`));
         const sqaList = SCIENTIFIC_EXERCISES_SQA.map((t, index) => mapTuple(t, `ex-sqa-${String(index + 1).padStart(3, '0')}`));
-        return [...baseList, ...sqaList];
+        const extList = SCIENTIFIC_EXERCISES_BB_DB_BAND.map((t, index) => mapTuple(t, `ex-ext-${String(index + 1).padStart(3, '0')}`));
+        return [...baseList, ...sqaList, ...extList];
       }
 
       const NASM_PHASES = [
@@ -3224,6 +3389,7 @@
         { id: 'overview', label: 'Tổng quan', short: 'Tổng quan', icon: 'activity', group: 'Hệ điều hành' },
         { id: 'packages', label: 'Gói tập & Điểm danh PT', short: 'Gói PT', icon: 'ticket', group: 'Hệ điều hành' },
         { id: 'reports', label: 'Báo cáo PDF & Thẻ Zalo', short: 'Báo cáo', icon: 'file-text', group: 'Hệ điều hành' },
+        { id: 'tv', label: 'Trình chiếu Tivi (Không dây)', short: 'Chiếu Tivi', icon: 'tv', group: 'Hệ điều hành' },
         { id: 'storage', label: 'Lưu trữ Máy tính & Sao lưu', short: 'Lưu trữ', icon: 'hard-drive', group: 'Hệ điều hành' },
         { id: 'library', label: 'Thư viện Bài tập', short: 'Bài tập', icon: 'dumbbell', group: 'Phân hệ 1: Giáo án & Tập luyện' },
         { id: 'builder', label: 'Lập trình NASM OPT', short: 'Giáo án', icon: 'layers', group: 'Phân hệ 1: Giáo án & Tập luyện' },
@@ -3262,8 +3428,10 @@
 
       function setActiveClient(clientId) {
         appState.activeClientId = clientId;
+        if (typeof tvCastState !== 'undefined') tvCastState.exerciseIdx = 0;
         saveState();
         renderApp();
+        if (typeof syncActiveTvIfAuto === 'function') syncActiveTvIfAuto();
       }
 
       function toggleTheme() {
@@ -11007,6 +11175,7 @@
         restTimerState.startHr = polarState.connected && polarState.currentHr > 0 ? polarState.currentHr : null;
         document.getElementById('rest-timer-bar').classList.remove('hidden');
         updateRestTimerUI();
+        if (typeof syncActiveTvIfAuto === 'function') syncActiveTvIfAuto();
         restTimerState.intervalId = setInterval(() => {
           if (!restTimerState.running) return;
           restTimerState.remaining -= 1;
@@ -11017,6 +11186,7 @@
             playTimerBeep();
             showToast('Hết thời gian nghỉ! Bắt đầu hiệp tiếp theo.');
             updateRestTimerUI();
+            if (typeof syncActiveTvIfAuto === 'function') syncActiveTvIfAuto();
           }
         }, 1000);
       }
@@ -11025,18 +11195,23 @@
         restTimerState.remaining = Math.max(0, restTimerState.remaining + delta);
         if (restTimerState.remaining > restTimerState.total) restTimerState.total = restTimerState.remaining;
         updateRestTimerUI();
+        if (typeof syncActiveTvIfAuto === 'function') syncActiveTvIfAuto();
       }
 
       function toggleRestTimerPause() {
         restTimerState.running = !restTimerState.running;
         updateRestTimerUI();
+        if (typeof syncActiveTvIfAuto === 'function') syncActiveTvIfAuto();
       }
 
       function stopRestTimer(hide = true) {
         if (restTimerState.intervalId) clearInterval(restTimerState.intervalId);
         restTimerState.intervalId = null;
         restTimerState.running = false;
-        if (hide) document.getElementById('rest-timer-bar').classList.add('hidden');
+        if (hide) {
+          document.getElementById('rest-timer-bar').classList.add('hidden');
+          if (typeof syncActiveTvIfAuto === 'function') syncActiveTvIfAuto();
+        }
       }
 
       function updateRestTimerUI() {
@@ -13234,6 +13409,1485 @@
         updateOnlineBanner();
       });
 
+      // 15B. CHẾ ĐỘ TRÌNH CHIẾU TIVI KHÔNG DÂY (MULTI-TV WIRELESS CAST & 16:9 DISPLAY)
+      const TV_SLIDE_MODES = [
+        { id: 'workout', label: 'Bài tập & Đồng hồ', desc: 'Hiển thị bài đang tập, kỹ thuật & đồng hồ nghỉ cỡ lớn', icon: 'dumbbell' },
+        { id: 'beforeafter', label: 'Before & After', desc: 'So sánh ảnh Trước/Sau & chỉ số vòng cơ thể', icon: 'columns-2' },
+        { id: 'progress', label: 'Thành tích & Đốt mỡ', desc: 'Kỷ lục 1RM, lượng mỡ đã đốt & nhận xét HLV', icon: 'trophy' },
+        { id: 'welcome', label: 'Chào mừng & Giờ tập', desc: 'Logo thương hiệu, đồng hồ phòng tập & lời chào', icon: 'clock' },
+      ];
+
+      function generateTvBaseCode() {
+        return Math.floor(100 + Math.random() * 880) * 10;
+      }
+
+      function ensureTvConfig() {
+        if (!appState.tvConfig || !Array.isArray(appState.tvConfig.screens) || appState.tvConfig.screens.length === 0) {
+          const base = generateTvBaseCode();
+          appState.tvConfig = {
+            screens: [
+              { id: 'tv-1', name: 'Tivi 1 — Khu Tạ Tự do', code: String(base + 1), lastSlide: 'workout' },
+              { id: 'tv-2', name: 'Tivi 2 — Khu Cardio & Tư vấn', code: String(base + 2), lastSlide: 'beforeafter' },
+              { id: 'tv-3', name: 'Tivi 3 — Sảnh Chào mừng', code: String(base + 3), lastSlide: 'welcome' },
+            ],
+            activeScreenId: 'tv-1',
+            autoSync: true,
+            tvTheme: 'dark',
+            slideshow: false,
+            slideshowSec: 15,
+            welcomeMessage: '',
+          };
+        }
+        return appState.tvConfig;
+      }
+
+      function getActiveTvScreen() {
+        const cfg = ensureTvConfig();
+        return cfg.screens.find((s) => s.id === cfg.activeScreenId) || cfg.screens[0];
+      }
+
+      const tvCastState = {
+        slide: 'workout',
+        exerciseIdx: 0,
+        liveStatusMap: {},
+        statusPollId: null,
+        lastPushedAt: null,
+        pushing: false,
+      };
+
+      const tvReceiverState = {
+        active: false,
+        mode: 'local', // 'local' | 'remote'
+        roomCode: '',
+        connected: false,
+        receiverCount: 0,
+        payload: null,
+        eventSource: null,
+        pollFallbackId: null,
+        clockIntervalId: null,
+        slideshowIntervalId: null,
+        slideshowIdx: 0,
+        soundEnabled: true,
+        beepedForEndAt: 0,
+        wakeLock: null,
+        hudVisible: true,
+        hudHideTimeout: null,
+      };
+
+      function getTvJoinUrl(code) {
+        try {
+          const url = new URL(window.location.href);
+          url.search = `?tv=${encodeURIComponent(code)}`;
+          url.hash = '';
+          return url.toString();
+        } catch {
+          return `${window.location.origin}/?tv=${encodeURIComponent(code)}`;
+        }
+      }
+
+      function buildTvBroadcastPayload(client) {
+        const cfg = ensureTvConfig();
+        const cp = appState.coachProfile || buildDefaultCoachProfile();
+        const phase = NASM_PHASES.find((p) => p.id === client.program.phase) || NASM_PHASES[0];
+        const todaySession =
+          client.program.sessions.find((s) => s.id === client.currentWorkoutDraft?.sessionId) ||
+          client.program.sessions[0] ||
+          null;
+        const draftEntries = client.currentWorkoutDraft?.entries || [];
+        const workoutVol = calculateCurrentWorkoutVolume(client);
+
+        const exercises = (todaySession ? todaySession.items : []).map((item, idx) => {
+          const ex = getExerciseById(item.exerciseId);
+          const entry = draftEntries.find((d) => d.exerciseId === item.exerciseId) || draftEntries[idx] || null;
+          const mode = entry?.mode || (typeof getExerciseLogMode === 'function' ? getExerciseLogMode(ex) : 'weights');
+          const sets = (entry?.sets || []).map((s, sIdx) => ({
+            num: sIdx + 1,
+            done: !!s.done,
+            weight: s.weight ?? '',
+            reps: s.reps ?? '',
+            rpe: s.rpe ?? '',
+            durationSec: s.durationSec ?? '',
+            distanceKm: s.distanceKm ?? '',
+            pace: s.pace ?? '',
+            extraKg: s.extraKg ?? '',
+            holdMode: !!s.holdMode,
+          }));
+          return {
+            id: item.exerciseId,
+            name: ex ? ex.name : 'Bài tập',
+            pattern: ex ? (MOVEMENT_PATTERNS.find((m) => m.id === ex.pattern)?.label || ex.pattern) : '',
+            equipment: ex ? (EQUIPMENT_TYPES.find((e) => e.id === ex.equipment)?.label || '') : '',
+            cues: ex?.cues || 'Giữ cột sống trung tính, kiểm soát nhịp thở và tốc độ thực hiện.',
+            targetSets: item.sets || 3,
+            targetReps: item.reps || '10-12',
+            tempo: item.tempo || '2/0/2',
+            rest: item.rest || 60,
+            mode,
+            note: entry?.note || '',
+            sets,
+          };
+        });
+
+        const safeIdx = exercises.length ? Math.max(0, Math.min(tvCastState.exerciseIdx, exercises.length - 1)) : 0;
+        tvCastState.exerciseIdx = safeIdx;
+
+        const asmt = ensureClientAssessment(client);
+        const photos = asmt.photos || {};
+        const bodyComp = getBodyMeasurementComparison(client);
+        const fb = summarizeClientFatBurn(client, 'all', 'all');
+        const prs = getClientPRSummaries(client).slice(0, 4);
+        const readiness = calculateReadiness(client);
+
+        const timerBarEl = document.getElementById('rest-timer-bar');
+        const timerVisible = timerBarEl ? !timerBarEl.classList.contains('hidden') : false;
+        const timerActive = timerVisible || restTimerState.running;
+        const timerEndAt = restTimerState.running ? Date.now() + Math.max(0, restTimerState.remaining) * 1000 : null;
+
+        return {
+          brand: {
+            brandName: cp.brandName || 'KN Smart Coaching OS',
+            tagline: cp.tagline || 'Hệ điều hành Huấn luyện Cá nhân',
+            coachName: cp.coachName || 'HLV Cá nhân',
+            contact: cp.contact || '',
+            accentColor: cp.accentColor || '#10B981',
+            logoDataUrl: cp.logoDataUrl || '',
+          },
+          client: {
+            id: client.id,
+            name: client.name,
+            weight: client.weight,
+            height: client.height,
+            bodyFat: client.bodyFat,
+            objectiveNote: client.objectiveNote || '',
+            phaseId: phase.id,
+            phaseName: phase.name,
+            phaseEng: phase.eng,
+            reportNote: client.reportNote || '',
+            nextWeekFocus: client.nextWeekFocus || '',
+          },
+          slide: tvCastState.slide || 'workout',
+          slideshow: !!cfg.slideshow,
+          slideshowSec: Number(cfg.slideshowSec) || 15,
+          tvTheme: cfg.tvTheme === 'light' ? 'light' : 'dark',
+          welcomeMessage: (cfg.welcomeMessage || '').trim(),
+          workout: {
+            sessionName: todaySession ? todaySession.name : 'Chưa chọn buổi tập',
+            focus: todaySession ? todaySession.focus : '',
+            totalVolume: workoutVol.totalVolume,
+            doneSets: workoutVol.doneSets,
+            totalSets: workoutVol.totalSets,
+            focusedIdx: safeIdx,
+            exercises,
+          },
+          timer: {
+            active: timerActive,
+            running: !!restTimerState.running,
+            label: restTimerState.label || 'Đếm ngược nghỉ giữa hiệp',
+            total: restTimerState.total || 60,
+            remaining: restTimerState.remaining || 0,
+            endAt: timerEndAt,
+          },
+          beforeAfter: {
+            before: photos.before && photos.before.dataUrl ? { dataUrl: photos.before.dataUrl, date: photos.before.date || '' } : null,
+            after: photos.after && photos.after.dataUrl ? { dataUrl: photos.after.dataUrl, date: photos.after.date || '' } : null,
+            rows: bodyComp.rows || [],
+            firstDate: bodyComp.first?.date || '',
+            latestDate: bodyComp.latest?.date || '',
+          },
+          progress: {
+            prs,
+            fb: {
+              lifetimeKcal: fb.lifetimeKcal,
+              lifetimeFatGrams: fb.lifetimeFatGrams,
+              lifetimeFatKg: fb.lifetimeFatKg,
+              targetGoalKg: fb.targetGoalKg,
+              goalPct: fb.goalPct,
+              butterPacks: fb.butterPacks,
+              sessionCount: fb.sessionCount,
+            },
+            readiness: {
+              score: readiness.score,
+              status: readiness.status,
+              hrv: readiness.latest?.hrv ?? '--',
+              rhr: readiness.latest?.rhr ?? '--',
+              sleepHours: readiness.latest?.sleepHours ?? '--',
+            },
+            habits: {
+              weeklyPct: client.habits?.weeklyPct ?? 0,
+              streak: client.habits?.streak ?? 0,
+              neatSteps: client.habits?.neatSteps ?? 0,
+              waterMl: client.habits?.waterMl ?? 0,
+              waterGoalMl: client.habits?.waterGoalMl ?? 2500,
+            },
+          },
+          sentAt: Date.now(),
+        };
+      }
+
+      async function pushToActiveTv(showFeedback = false) {
+        const screen = getActiveTvScreen();
+        if (!screen) return;
+        const client = getActiveClient();
+        const payload = buildTvBroadcastPayload(client);
+        tvCastState.pushing = true;
+
+        // Cập nhật ngay nếu đang bật TV receiver cục bộ
+        if (tvReceiverState.active && tvReceiverState.mode === 'local') {
+          tvReceiverState.payload = payload;
+          renderTvReceiverOverlay();
+        }
+
+        try {
+          const resp = await fetch(`/api/tv/push/${encodeURIComponent(screen.code)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          if (!resp.ok) throw new Error('Không thể kết nối máy chủ trình chiếu');
+          const resData = await resp.json();
+          tvCastState.lastPushedAt = resData.updatedAt || Date.now();
+          tvCastState.liveStatusMap[screen.code] = {
+            receiverCount: resData.receiverCount || 0,
+            updatedAt: resData.updatedAt || Date.now(),
+            hasPayload: true,
+          };
+          if (showFeedback) {
+            const count = resData.receiverCount || 0;
+            showToast(
+              count > 0
+                ? `Đã phát trực tiếp sang ${screen.name} (${count} Tivi đang nhận hình)!`
+                : `Đã gửi lệnh phát vào mã ${screen.code}. Hãy mở mã này trên Smart TV để nhận hình.`
+            );
+          }
+        } catch {
+          if (showFeedback) {
+            showToast('Chưa đồng bộ được qua Wi-Fi. Bạn vẫn có thể dùng nút Toàn màn hình 16:9 ngay trên máy này.');
+          }
+        } finally {
+          tvCastState.pushing = false;
+          if (appState.activeView === 'tv') renderMainViewport();
+        }
+      }
+
+      function syncActiveTvIfAuto() {
+        const cfg = ensureTvConfig();
+        if (tvReceiverState.active && tvReceiverState.mode === 'local') {
+          tvReceiverState.payload = buildTvBroadcastPayload(getActiveClient());
+          renderTvReceiverOverlay();
+        }
+        if (cfg.autoSync) {
+          pushToActiveTv(false);
+        }
+      }
+
+      async function pollTvScreensStatus() {
+        const cfg = ensureTvConfig();
+        const codes = cfg.screens.map((s) => s.code).filter(Boolean);
+        if (!codes.length) return;
+        try {
+          const resp = await fetch(`/api/tv/status?rooms=${encodeURIComponent(codes.join(','))}`);
+          if (!resp.ok) return;
+          const data = await resp.json();
+          if (data && data.rooms) {
+            const prevJson = JSON.stringify(tvCastState.liveStatusMap);
+            tvCastState.liveStatusMap = data.rooms;
+            if (prevJson !== JSON.stringify(data.rooms) && appState.activeView === 'tv') {
+              renderMainViewport();
+            }
+          }
+        } catch {
+          // Bỏ qua khi ngoại tuyến
+        }
+      }
+
+      function startTvStatusPolling() {
+        stopTvStatusPolling();
+        pollTvScreensStatus();
+        tvCastState.statusPollId = setInterval(() => {
+          if (appState.activeView === 'tv') {
+            pollTvScreensStatus();
+          } else {
+            stopTvStatusPolling();
+          }
+        }, 5000);
+      }
+
+      function stopTvStatusPolling() {
+        if (tvCastState.statusPollId) {
+          clearInterval(tvCastState.statusPollId);
+          tvCastState.statusPollId = null;
+        }
+      }
+
+      function selectTvScreen(screenId) {
+        const cfg = ensureTvConfig();
+        const found = cfg.screens.find((s) => s.id === screenId);
+        if (!found) return;
+        cfg.activeScreenId = found.id;
+        if (found.lastSlide) tvCastState.slide = found.lastSlide;
+        saveState();
+        renderMainViewport();
+      }
+
+      function setTvSlideMode(slideId) {
+        const cfg = ensureTvConfig();
+        tvCastState.slide = slideId;
+        const active = getActiveTvScreen();
+        if (active) active.lastSlide = slideId;
+        saveState();
+        renderMainViewport();
+        if (cfg.autoSync) pushToActiveTv(false);
+      }
+
+      function setTvExerciseIndex(idx) {
+        tvCastState.exerciseIdx = Math.max(0, Number(idx) || 0);
+        renderMainViewport();
+        syncActiveTvIfAuto();
+      }
+
+      function stepTvExercise(delta) {
+        const client = getActiveClient();
+        const session =
+          client.program.sessions.find((s) => s.id === client.currentWorkoutDraft?.sessionId) ||
+          client.program.sessions[0];
+        const total = session ? session.items.length : 0;
+        if (!total) return;
+        tvCastState.exerciseIdx = (tvCastState.exerciseIdx + delta + total) % total;
+        renderMainViewport();
+        syncActiveTvIfAuto();
+      }
+
+      function updateTvConfigOption(key, value) {
+        const cfg = ensureTvConfig();
+        cfg[key] = value;
+        saveState();
+        renderMainViewport();
+        syncActiveTvIfAuto();
+      }
+
+      function startTvQuickTimer(seconds) {
+        const client = getActiveClient();
+        const session =
+          client.program.sessions.find((s) => s.id === client.currentWorkoutDraft?.sessionId) ||
+          client.program.sessions[0];
+        const item = session?.items?.[tvCastState.exerciseIdx];
+        const ex = item ? getExerciseById(item.exerciseId) : null;
+        const label = ex ? `Nghỉ giữa hiệp · ${ex.name}` : 'Đồng hồ Đếm ngược Tivi';
+        startRestTimer(seconds, label);
+        if (appState.activeView === 'tv') renderMainViewport();
+      }
+
+      function copyTvJoinLink(code) {
+        const url = getTvJoinUrl(code);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(
+            () => showToast(`Đã chép link mở trên Tivi (Mã ${code})!`),
+            () => showToast(`Link Tivi: ${url}`)
+          );
+        } else {
+          showToast(`Link Tivi: ${url}`);
+        }
+      }
+
+      function openAddTvScreenModal() {
+        const suggested = String(generateTvBaseCode() + Math.floor(1 + Math.random() * 8));
+        openModal(`
+          <form onsubmit="handleAddTvScreen(event)" class="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-bold">Thêm màn hình Tivi mới</h3>
+              <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-500">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="space-y-3">
+              <div>
+                <label class="text-xs font-semibold block mb-1">Tên vị trí Tivi</label>
+                <input id="new-tv-name" type="text" required placeholder="VD: Tivi 4 — Phòng Private PT" class="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-sm" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold block mb-1">Mã kết nối 4 chữ số (dễ gõ trên điều khiển Tivi)</label>
+                <input id="new-tv-code" type="text" required value="${suggested}" maxlength="12" class="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono text-sm uppercase" />
+              </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="h-10 px-4 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold">Hủy</button>
+              <button type="submit" class="h-10 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-zinc-950 text-xs font-bold">Lưu Tivi</button>
+            </div>
+          </form>
+        `);
+      }
+
+      function handleAddTvScreen(e) {
+        e.preventDefault();
+        const name = (document.getElementById('new-tv-name')?.value || '').trim();
+        const rawCode = (document.getElementById('new-tv-code')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+        if (!name || rawCode.length < 2) {
+          showToast('Vui lòng nhập tên Tivi và mã kết nối từ 2 ký tự trở lên.');
+          return;
+        }
+        const cfg = ensureTvConfig();
+        const id = 'tv-' + Date.now();
+        cfg.screens.push({ id, name, code: rawCode, lastSlide: 'workout' });
+        cfg.activeScreenId = id;
+        saveState();
+        closeModal();
+        showToast(`Đã thêm ${name} (Mã ${rawCode}).`);
+        renderMainViewport();
+        pollTvScreensStatus();
+      }
+
+      function deleteTvScreen(screenId) {
+        const cfg = ensureTvConfig();
+        if (cfg.screens.length <= 1) {
+          showToast('Cần giữ lại ít nhất 1 màn hình Tivi.');
+          return;
+        }
+        cfg.screens = cfg.screens.filter((s) => s.id !== screenId);
+        if (cfg.activeScreenId === screenId) cfg.activeScreenId = cfg.screens[0].id;
+        saveState();
+        showToast('Đã xóa màn hình Tivi.');
+        renderMainViewport();
+      }
+
+      function openTvReceiverJoinModal() {
+        const active = getActiveTvScreen();
+        openModal(`
+          <form onsubmit="handleJoinTvReceiver(event)" class="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-bold">Biến màn hình này thành Tivi nhận hình</h3>
+              <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-500">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+              Nếu bạn đang mở trình duyệt này trên <strong>Smart TV</strong> (hoặc iPad / màn hình phụ), hãy nhập mã 4 số hiển thị trên máy HLV để nhận bài tập, đồng hồ nghỉ và ảnh Before &amp; After không dây qua Wi-Fi.
+            </p>
+            <div>
+              <label class="text-xs font-semibold block mb-1.5">Nhập Mã Kết nối Tivi</label>
+              <input
+                id="tv-join-code-input"
+                type="text"
+                required
+                value="${esc(active ? active.code : '')}"
+                placeholder="VD: 4821"
+                class="w-full h-12 px-4 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono text-xl font-bold tracking-widest uppercase text-center"
+              />
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" onclick="closeModal()" class="h-10 px-4 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold">Đóng</button>
+              <button type="submit" class="h-10 px-5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-zinc-950 text-xs font-bold">Kết nối &amp; Toàn màn hình</button>
+            </div>
+          </form>
+        `);
+      }
+
+      function handleJoinTvReceiver(e) {
+        e.preventDefault();
+        const code = (document.getElementById('tv-join-code-input')?.value || '')
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9-]/g, '');
+        if (code.length < 2) {
+          showToast('Mã kết nối Tivi không hợp lệ.');
+          return;
+        }
+        closeModal();
+        enterTvReceiverMode(code, 'remote', true);
+      }
+
+      function launchLocalTvFullscreen() {
+        const active = getActiveTvScreen();
+        enterTvReceiverMode(active ? active.code : 'LOCAL', 'local', true);
+      }
+
+      // --- BỘ NHẬN HÌNH & HIỂN THỊ TIVI TOÀN MÀN HÌNH 16:9 (TV RECEIVER ENGINE) ---
+      async function requestTvWakeLock() {
+        try {
+          if ('wakeLock' in navigator && !tvReceiverState.wakeLock) {
+            tvReceiverState.wakeLock = await navigator.wakeLock.request('screen');
+          }
+        } catch {
+          // Không bắt buộc
+        }
+      }
+
+      function releaseTvWakeLock() {
+        try {
+          if (tvReceiverState.wakeLock) {
+            tvReceiverState.wakeLock.release();
+            tvReceiverState.wakeLock = null;
+          }
+        } catch {
+          // Bỏ qua
+        }
+      }
+
+      function toggleTvNativeFullscreen() {
+        const el = document.getElementById('tv-receiver-overlay') || document.documentElement;
+        if (!document.fullscreenElement) {
+          el.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+
+      function toggleTvSound() {
+        tvReceiverState.soundEnabled = !tvReceiverState.soundEnabled;
+        renderTvReceiverOverlay();
+      }
+
+      function revealTvHud() {
+        tvReceiverState.hudVisible = true;
+        const hud = document.getElementById('tv-floating-hud');
+        if (hud) hud.classList.remove('opacity-0', 'pointer-events-none');
+        if (tvReceiverState.hudHideTimeout) clearTimeout(tvReceiverState.hudHideTimeout);
+        tvReceiverState.hudHideTimeout = setTimeout(() => {
+          tvReceiverState.hudVisible = false;
+          const liveHud = document.getElementById('tv-floating-hud');
+          if (liveHud) liveHud.classList.add('opacity-0', 'pointer-events-none');
+        }, 3500);
+      }
+
+      function enterTvReceiverMode(roomCode, mode = 'remote', tryFullscreen = false) {
+        cleanupTvReceiverConnections();
+        tvReceiverState.active = true;
+        tvReceiverState.mode = mode;
+        tvReceiverState.roomCode = String(roomCode || '').trim().toUpperCase();
+        tvReceiverState.connected = mode === 'local';
+        tvReceiverState.slideshowIdx = 0;
+
+        const overlay = document.getElementById('tv-receiver-overlay');
+        if (overlay) overlay.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+
+        requestTvWakeLock();
+        if (tryFullscreen) {
+          overlay?.requestFullscreen?.().catch(() => {});
+        }
+
+        if (mode === 'local') {
+          tvReceiverState.payload = buildTvBroadcastPayload(getActiveClient());
+          renderTvReceiverOverlay();
+        } else {
+          tvReceiverState.payload = null;
+          renderTvReceiverOverlay();
+          connectTvRemoteStream(tvReceiverState.roomCode);
+        }
+
+        // Cập nhật đồng hồ giờ thực tế & đếm ngược mượt từng 250ms
+        tvReceiverState.clockIntervalId = setInterval(tickTvLiveClocks, 250);
+        revealTvHud();
+      }
+
+      function connectTvRemoteStream(roomCode) {
+        const applyEnvelope = (env) => {
+          if (!env) return;
+          tvReceiverState.connected = true;
+          if (typeof env.receiverCount === 'number') tvReceiverState.receiverCount = env.receiverCount;
+          if (env.payload) {
+            const prevSent = tvReceiverState.payload?.sentAt || 0;
+            if (env.payload.sentAt !== prevSent) {
+              tvReceiverState.payload = env.payload;
+              syncTvSlideshowTimer();
+              renderTvReceiverOverlay();
+            }
+          } else {
+            renderTvReceiverOverlay();
+          }
+        };
+
+        // Lấy snapshot ngay lập tức
+        fetch(`/api/tv/state/${encodeURIComponent(roomCode)}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (data) applyEnvelope(data);
+          })
+          .catch(() => {});
+
+        // Mở kết nối SSE thời gian thực
+        if (typeof EventSource !== 'undefined') {
+          try {
+            const es = new EventSource(`/api/tv/stream/${encodeURIComponent(roomCode)}`);
+            tvReceiverState.eventSource = es;
+            es.addEventListener('state', (ev) => {
+              try {
+                applyEnvelope(JSON.parse(ev.data));
+              } catch {
+                // Bỏ qua lỗi parse
+              }
+            });
+            es.addEventListener('presence', (ev) => {
+              try {
+                const meta = JSON.parse(ev.data);
+                if (typeof meta.receiverCount === 'number') tvReceiverState.receiverCount = meta.receiverCount;
+              } catch {
+                // Bỏ qua
+              }
+            });
+            es.onerror = () => {
+              tvReceiverState.connected = false;
+            };
+          } catch {
+            // Dùng fallback polling bên dưới
+          }
+        }
+
+        // Polling dự phòng nhẹ mỗi 4 giây cho trình duyệt Smart TV đời cũ
+        tvReceiverState.pollFallbackId = setInterval(() => {
+          if (!tvReceiverState.active || tvReceiverState.mode !== 'remote') return;
+          if (tvReceiverState.eventSource && tvReceiverState.eventSource.readyState === 1) return;
+          fetch(`/api/tv/state/${encodeURIComponent(roomCode)}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+              if (data) applyEnvelope(data);
+            })
+            .catch(() => {});
+        }, 4000);
+      }
+
+      function syncTvSlideshowTimer() {
+        if (tvReceiverState.slideshowIntervalId) {
+          clearInterval(tvReceiverState.slideshowIntervalId);
+          tvReceiverState.slideshowIntervalId = null;
+        }
+        const p = tvReceiverState.payload;
+        if (!tvReceiverState.active || !p || !p.slideshow) return;
+        const sec = Math.max(6, Number(p.slideshowSec) || 15);
+        tvReceiverState.slideshowIntervalId = setInterval(() => {
+          if (!tvReceiverState.active || !tvReceiverState.payload?.slideshow) return;
+          const order = ['workout', 'beforeafter', 'progress', 'welcome'];
+          const curIdx = order.indexOf(tvReceiverState.payload.slide);
+          const nextSlide = order[(curIdx + 1) % order.length];
+          tvReceiverState.payload = { ...tvReceiverState.payload, slide: nextSlide };
+          renderTvReceiverOverlay();
+        }, sec * 1000);
+      }
+
+      function stepLocalTvSlide(delta) {
+        if (!tvReceiverState.payload) return;
+        const order = ['workout', 'beforeafter', 'progress', 'welcome'];
+        const curIdx = Math.max(0, order.indexOf(tvReceiverState.payload.slide));
+        const nextSlide = order[(curIdx + delta + order.length) % order.length];
+        tvReceiverState.payload = { ...tvReceiverState.payload, slide: nextSlide };
+        if (tvReceiverState.mode === 'local') {
+          tvCastState.slide = nextSlide;
+        }
+        renderTvReceiverOverlay();
+      }
+
+      function cleanupTvReceiverConnections() {
+        if (tvReceiverState.eventSource) {
+          tvReceiverState.eventSource.close();
+          tvReceiverState.eventSource = null;
+        }
+        if (tvReceiverState.pollFallbackId) {
+          clearInterval(tvReceiverState.pollFallbackId);
+          tvReceiverState.pollFallbackId = null;
+        }
+        if (tvReceiverState.clockIntervalId) {
+          clearInterval(tvReceiverState.clockIntervalId);
+          tvReceiverState.clockIntervalId = null;
+        }
+        if (tvReceiverState.slideshowIntervalId) {
+          clearInterval(tvReceiverState.slideshowIntervalId);
+          tvReceiverState.slideshowIntervalId = null;
+        }
+        if (tvReceiverState.hudHideTimeout) {
+          clearTimeout(tvReceiverState.hudHideTimeout);
+          tvReceiverState.hudHideTimeout = null;
+        }
+      }
+
+      function exitTvReceiverMode() {
+        cleanupTvReceiverConnections();
+        releaseTvWakeLock();
+        tvReceiverState.active = false;
+        const overlay = document.getElementById('tv-receiver-overlay');
+        if (overlay) {
+          overlay.classList.add('hidden');
+          overlay.innerHTML = '';
+        }
+        document.body.style.overflow = '';
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+        }
+        // Dọn query ?tv= khỏi URL nếu đang ở chế độ nhận hình
+        try {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has('tv')) {
+            url.searchParams.delete('tv');
+            window.history.replaceState({}, '', url.toString());
+          }
+        } catch {
+          // Bỏ qua
+        }
+      }
+
+      function formatClockNow() {
+        const now = new Date();
+        return now.toLocaleTimeString('vi-VN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+
+      function formatMmSs(totalSec) {
+        const clamped = Math.max(0, Math.ceil(totalSec));
+        const m = String(Math.floor(clamped / 60)).padStart(2, '0');
+        const s = String(clamped % 60).padStart(2, '0');
+        return `${m}:${s}`;
+      }
+
+      function tickTvLiveClocks() {
+        if (!tvReceiverState.active) return;
+        const clockStr = formatClockNow();
+        document.querySelectorAll('.tv-live-clock').forEach((el) => {
+          el.textContent = clockStr;
+        });
+
+        const timer = tvReceiverState.payload?.timer;
+        const timerValEl = document.getElementById('tv-timer-value');
+        const timerBarEl = document.getElementById('tv-timer-progress');
+        const timerStateEl = document.getElementById('tv-timer-status');
+        if (timer && timerValEl) {
+          let rem = Number(timer.remaining) || 0;
+          if (timer.running && timer.endAt) {
+            rem = Math.max(0, (timer.endAt - Date.now()) / 1000);
+          }
+          timerValEl.textContent = formatMmSs(rem);
+          const total = Math.max(1, Number(timer.total) || 60);
+          const pct = Math.max(0, Math.min(100, (rem / total) * 100));
+          if (timerBarEl) timerBarEl.style.width = `${pct}%`;
+          if (timerStateEl) {
+            if (rem <= 0 && timer.active) {
+              timerStateEl.textContent = 'HẾT GIỜ NGHỈ — BẮT ĐẦU HIỆP MỚI!';
+            } else if (timer.running) {
+              timerStateEl.textContent = 'ĐANG ĐẾM NGƯỢC';
+            } else if (timer.active) {
+              timerStateEl.textContent = 'ĐANG TẠM DỪNG';
+            } else {
+              timerStateEl.textContent = 'SẴN SÀNG';
+            }
+          }
+          if (timer.running && timer.endAt && rem <= 0.1 && tvReceiverState.beepedForEndAt !== timer.endAt) {
+            tvReceiverState.beepedForEndAt = timer.endAt;
+            if (tvReceiverState.soundEnabled) playTimerBeep();
+          }
+        }
+      }
+
+      function buildTvScreenMarkup(p, compactPreview = false) {
+        const isDark = p.tvTheme !== 'light';
+        const accent = p.brand?.accentColor || '#10B981';
+        const bgClass = isDark ? 'bg-zinc-950 text-zinc-50' : 'bg-zinc-50 text-zinc-950';
+        const cardClass = isDark
+          ? 'bg-zinc-900/90 border border-zinc-800'
+          : 'bg-white border border-zinc-200';
+        const mutedClass = isDark ? 'text-zinc-400' : 'text-zinc-500';
+        const subtleBg = isDark ? 'bg-zinc-950/70 border border-zinc-800/90' : 'bg-zinc-100/80 border border-zinc-200';
+
+        const padClass = compactPreview ? 'p-4 gap-3' : 'p-6 lg:p-10 gap-6';
+        const headerBrand = `
+          <div class="flex items-center justify-between gap-4 pb-3 border-b ${isDark ? 'border-zinc-800' : 'border-zinc-200'} shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="${compactPreview ? 'w-8 h-8' : 'w-12 h-12'} rounded-xl border ${isDark ? 'border-zinc-700 bg-zinc-900' : 'border-zinc-200 bg-white'} flex items-center justify-center overflow-hidden shrink-0">
+                ${
+                  p.brand?.logoDataUrl
+                    ? `<img src="${p.brand.logoDataUrl}" alt="Logo" class="w-full h-full object-contain p-1" />`
+                    : `<span class="font-display font-extrabold ${compactPreview ? 'text-xs' : 'text-lg'}" style="color:${esc(accent)}">KN</span>`
+                }
+              </div>
+              <div class="min-w-0">
+                <p class="font-display font-bold ${compactPreview ? 'text-xs' : 'text-lg lg:text-xl'} truncate">${esc(p.brand?.brandName || 'KN Smart Coaching')}</p>
+                <p class="${mutedClass} ${compactPreview ? 'text-[10px]' : 'text-xs lg:text-sm'} truncate">
+                  ${esc(p.client?.name || '')} · NASM OPT GĐ ${esc(p.client?.phaseId || 1)} (${esc(p.client?.phaseEng || '')})
+                </p>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="tv-live-clock font-mono tabular-nums font-bold ${compactPreview ? 'text-sm' : 'text-2xl lg:text-3xl'}">${formatClockNow()}</p>
+              <p class="${mutedClass} ${compactPreview ? 'text-[9px]' : 'text-xs'}">${esc(
+                TV_SLIDE_MODES.find((m) => m.id === p.slide)?.label || 'Trình chiếu'
+              )}</p>
+            </div>
+          </div>`;
+
+        let bodyHtml = '';
+
+        if (p.slide === 'workout') {
+          const exList = p.workout?.exercises || [];
+          const ex = exList[p.workout?.focusedIdx || 0] || exList[0] || null;
+          const timer = p.timer || { active: false, running: false, total: 60, remaining: 60, label: 'Nghỉ giữa hiệp' };
+          let rem = Number(timer.remaining) || 0;
+          if (timer.running && timer.endAt) rem = Math.max(0, (timer.endAt - Date.now()) / 1000);
+          const pct = timer.total > 0 ? Math.max(0, Math.min(100, (rem / timer.total) * 100)) : 0;
+
+          const modeTag =
+            ex?.mode === 'bdw'
+              ? 'Trọng lượng cơ thể (BDW)'
+              : ex?.mode === 'cardio'
+              ? 'Chạy bền / Cardio'
+              : 'Kháng lực / Tạ (kg)';
+
+          bodyHtml = `
+            <div class="flex-1 min-h-0 grid grid-cols-12 ${compactPreview ? 'gap-3' : 'gap-6'} items-stretch">
+              <!-- Bài tập hiện tại -->
+              <div class="col-span-7 ${cardClass} rounded-2xl ${compactPreview ? 'p-3.5' : 'p-6 lg:p-8'} flex flex-col justify-between min-h-0">
+                <div class="space-y-3 min-h-0">
+                  <div class="flex items-center justify-between gap-2 ${compactPreview ? 'text-[10px]' : 'text-sm'} ${mutedClass}">
+                    <span class="font-semibold" style="color:${esc(accent)}">${esc(p.workout?.sessionName || 'Buổi tập hôm nay')}</span>
+                    <span class="font-mono tabular-nums">Bài ${(p.workout?.focusedIdx || 0) + 1} / ${Math.max(1, exList.length)} · ${esc(modeTag)}</span>
+                  </div>
+                  <h1 class="font-display font-extrabold tracking-tight leading-tight ${
+                    compactPreview ? 'text-lg' : 'text-3xl lg:text-5xl'
+                  }" style="text-wrap:balance;">
+                    ${esc(ex ? ex.name : 'Chưa có bài tập trong buổi')}
+                  </h1>
+
+                  ${
+                    ex
+                      ? `<div class="grid grid-cols-4 ${compactPreview ? 'gap-2 pt-1' : 'gap-3 pt-2'}">
+                          <div class="${subtleBg} rounded-xl ${compactPreview ? 'p-2' : 'p-4'}">
+                            <p class="${mutedClass} ${compactPreview ? 'text-[9px]' : 'text-xs'}">Số hiệp</p>
+                            <p class="font-mono tabular-nums font-bold ${compactPreview ? 'text-sm' : 'text-2xl lg:text-3xl'} mt-0.5">${esc(ex.targetSets)}</p>
+                          </div>
+                          <div class="${subtleBg} rounded-xl ${compactPreview ? 'p-2' : 'p-4'}">
+                            <p class="${mutedClass} ${compactPreview ? 'text-[9px]' : 'text-xs'}">${ex.mode === 'cardio' ? 'Mục tiêu' : 'Số lần (Reps)'}</p>
+                            <p class="font-mono tabular-nums font-bold ${compactPreview ? 'text-sm' : 'text-2xl lg:text-3xl'} mt-0.5">${esc(ex.targetReps)}</p>
+                          </div>
+                          <div class="${subtleBg} rounded-xl ${compactPreview ? 'p-2' : 'p-4'}">
+                            <p class="${mutedClass} ${compactPreview ? 'text-[9px]' : 'text-xs'}">Nhịp (Tempo)</p>
+                            <p class="font-mono tabular-nums font-bold ${compactPreview ? 'text-sm' : 'text-2xl lg:text-3xl'} mt-0.5">${esc(ex.tempo)}</p>
+                          </div>
+                          <div class="${subtleBg} rounded-xl ${compactPreview ? 'p-2' : 'p-4'}">
+                            <p class="${mutedClass} ${compactPreview ? 'text-[9px]' : 'text-xs'}">Nghỉ chuẩn</p>
+                            <p class="font-mono tabular-nums font-bold ${compactPreview ? 'text-sm' : 'text-2xl lg:text-3xl'} mt-0.5">${esc(ex.rest)}s</p>
+                          </div>
+                        </div>`
+                      : ''
+                  }
+
+                  ${
+                    ex && ex.sets?.length
+                      ? `<div class="${compactPreview ? 'pt-1' : 'pt-2'}">
+                          <p class="${mutedClass} ${compactPreview ? 'text-[9px] mb-1' : 'text-xs mb-2'}">Tiến độ các hiệp thực hiện</p>
+                          <div class="grid grid-cols-2 sm:grid-cols-4 ${compactPreview ? 'gap-1.5' : 'gap-2.5'}">
+                            ${ex.sets
+                              .slice(0, 4)
+                              .map((s) => {
+                                const detail =
+                                  ex.mode === 'cardio'
+                                    ? `${s.distanceKm || 0}km · ${s.pace || '--'}`
+                                    : ex.mode === 'bdw'
+                                    ? `BDW${Number(s.extraKg) > 0 ? `+${s.extraKg}kg` : ''} × ${s.reps || '--'}${s.holdMode ? 's' : ''}`
+                                    : `${s.weight || 0}kg × ${s.reps || 0}`;
+                                return `
+                                  <div class="rounded-xl ${compactPreview ? 'px-2 py-1.5 text-[10px]' : 'px-3.5 py-2.5 text-sm'} font-mono tabular-nums border ${
+                                    s.done
+                                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-400 font-bold'
+                                      : isDark
+                                      ? 'border-zinc-800 bg-zinc-950/60 text-zinc-300'
+                                      : 'border-zinc-200 bg-zinc-50 text-zinc-700'
+                                  }">
+                                    Hiệp ${s.num}: ${esc(detail)}
+                                  </div>`;
+                              })
+                              .join('')}
+                          </div>
+                        </div>`
+                      : ''
+                  }
+                </div>
+
+                ${
+                  ex
+                    ? `<div class="${subtleBg} rounded-xl ${compactPreview ? 'p-2.5 mt-2' : 'p-4 lg:p-5 mt-4'}">
+                        <p class="${compactPreview ? 'text-[9px]' : 'text-xs'} font-semibold" style="color:${esc(accent)}">ĐIỂM NHẤN KỸ THUẬT (COACHING CUES)</p>
+                        <p class="${compactPreview ? 'text-[11px] mt-0.5 line-clamp-2' : 'text-base lg:text-lg mt-1.5 leading-relaxed'}">${esc(ex.cues)}</p>
+                        ${ex.note ? `<p class="${mutedClass} ${compactPreview ? 'text-[10px] mt-1' : 'text-sm mt-2'}">Ghi chú HLV: ${esc(ex.note)}</p>` : ''}
+                      </div>`
+                    : ''
+                }
+              </div>
+
+              <!-- Đồng hồ nghỉ & Danh sách bài trong buổi -->
+              <div class="col-span-5 flex flex-col ${compactPreview ? 'gap-3' : 'gap-5'} min-h-0">
+                <div class="${cardClass} rounded-2xl ${compactPreview ? 'p-3.5' : 'p-6 lg:p-7'} flex flex-col justify-between">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="${mutedClass} ${compactPreview ? 'text-[10px]' : 'text-sm'} font-semibold truncate">${esc(timer.label || 'Đồng hồ Nghỉ giữa hiệp')}</span>
+                    <span id="${compactPreview ? '' : 'tv-timer-status'}" class="font-mono ${compactPreview ? 'text-[9px]' : 'text-xs'} font-bold" style="color:${esc(accent)}">
+                      ${timer.running ? 'ĐANG ĐẾM NGƯỢC' : timer.active ? 'ĐANG TẠM DỪNG' : 'SẴN SÀNG'}
+                    </span>
+                  </div>
+                  <div id="${compactPreview ? '' : 'tv-timer-value'}" class="font-mono tabular-nums font-extrabold tracking-tight text-center ${
+                    compactPreview ? 'text-4xl my-2' : 'text-7xl lg:text-8xl my-4'
+                  }" style="color:${rem <= 5 && timer.active ? '#F59E0B' : accent}">
+                    ${formatMmSs(timer.active ? rem : ex?.rest || 60)}
+                  </div>
+                  <div class="${compactPreview ? 'h-2' : 'h-3'} rounded-full ${isDark ? 'bg-zinc-800' : 'bg-zinc-200'} overflow-hidden">
+                    <div id="${compactPreview ? '' : 'tv-timer-progress'}" class="h-full rounded-full transition-all duration-300" style="width:${timer.active ? pct : 100}%; background:${esc(accent)}"></div>
+                  </div>
+                </div>
+
+                <div class="flex-1 min-h-0 ${cardClass} rounded-2xl ${compactPreview ? 'p-3' : 'p-5 lg:p-6'} flex flex-col">
+                  <div class="flex items-center justify-between ${compactPreview ? 'text-[10px] mb-1.5' : 'text-xs mb-3'} ${mutedClass}">
+                    <span class="font-semibold">Lộ trình buổi tập</span>
+                    <span class="font-mono tabular-nums">${p.workout?.doneSets || 0}/${p.workout?.totalSets || 0} hiệp · ${(p.workout?.totalVolume || 0).toLocaleString('vi-VN')} kg</span>
+                  </div>
+                  <div class="space-y-1.5 overflow-hidden">
+                    ${exList
+                      .slice(0, compactPreview ? 4 : 6)
+                      .map((item, idx) => {
+                        const isCur = idx === (p.workout?.focusedIdx || 0);
+                        return `
+                          <div class="flex items-center justify-between gap-2 rounded-xl ${compactPreview ? 'px-2.5 py-1.5 text-[10px]' : 'px-3.5 py-2.5 text-sm'} ${
+                            isCur
+                              ? isDark
+                                ? 'bg-emerald-500/15 border border-emerald-500/50 text-emerald-300 font-bold'
+                                : 'bg-emerald-50 border border-emerald-400 text-emerald-800 font-bold'
+                              : `${mutedClass} ${isDark ? 'bg-zinc-950/50' : 'bg-zinc-100/70'}`
+                          }">
+                            <span class="truncate">${idx + 1}. ${esc(item.name)}</span>
+                            <span class="font-mono tabular-nums shrink-0">${item.targetSets}×${esc(item.targetReps)}</span>
+                          </div>`;
+                      })
+                      .join('')}
+                  </div>
+                </div>
+              </div>
+            </div>`;
+        } else if (p.slide === 'beforeafter') {
+          const ba = p.beforeAfter || {};
+          const rows = (ba.rows || []).slice(0, compactPreview ? 6 : 12);
+          bodyHtml = `
+            <div class="flex-1 min-h-0 grid grid-cols-12 ${compactPreview ? 'gap-3' : 'gap-6'} items-stretch">
+              <!-- Ảnh Before & After -->
+              <div class="col-span-7 grid grid-cols-2 ${compactPreview ? 'gap-2.5' : 'gap-5'} min-h-0">
+                ${[
+                  { label: 'TRƯỚC (BEFORE)', photo: ba.before, tone: isDark ? 'text-zinc-300' : 'text-zinc-700' },
+                  { label: 'SAU (AFTER)', photo: ba.after, tone: 'text-emerald-400' },
+                ]
+                  .map(
+                    (slot) => `
+                    <div class="${cardClass} rounded-2xl overflow-hidden flex flex-col min-h-0">
+                      <div class="${compactPreview ? 'px-3 py-1.5 text-[10px]' : 'px-5 py-3 text-sm'} border-b ${isDark ? 'border-zinc-800' : 'border-zinc-200'} flex items-center justify-between">
+                        <span class="font-bold ${slot.tone}">${slot.label}</span>
+                        <span class="font-mono tabular-nums ${mutedClass}">${esc(slot.photo?.date || 'Chưa cập nhật')}</span>
+                      </div>
+                      <div class="flex-1 min-h-0 flex items-center justify-center ${isDark ? 'bg-zinc-950' : 'bg-zinc-100'} p-2">
+                        ${
+                          slot.photo?.dataUrl
+                            ? `<img src="${slot.photo.dataUrl}" alt="${slot.label}" class="max-w-full max-h-full w-full h-full object-contain rounded-lg" />`
+                            : `<p class="${mutedClass} ${compactPreview ? 'text-[10px]' : 'text-base'} text-center px-4">Chưa có ảnh ${slot.label}</p>`
+                        }
+                      </div>
+                    </div>`
+                  )
+                  .join('')}
+              </div>
+
+              <!-- Bảng Số đo Hình thể theo mục tiêu -->
+              <div class="col-span-5 ${cardClass} rounded-2xl ${compactPreview ? 'p-3.5' : 'p-6 lg:p-7'} flex flex-col min-h-0">
+                <div class="flex items-center justify-between gap-2 ${compactPreview ? 'mb-2' : 'mb-4'}">
+                  <div>
+                    <p class="${compactPreview ? 'text-[9px]' : 'text-xs'} font-semibold" style="color:${esc(accent)}">BIẾN ĐỔI HÌNH THỂ THEO MỤC TIÊU</p>
+                    <h2 class="font-display font-bold ${compactPreview ? 'text-sm' : 'text-2xl'} mt-0.5">Số đo Vòng cơ thể</h2>
+                  </div>
+                  <span class="font-mono tabular-nums ${mutedClass} ${compactPreview ? 'text-[9px]' : 'text-xs'}">
+                    ${ba.firstDate && ba.latestDate ? `${esc(ba.firstDate)} → ${esc(ba.latestDate)}` : ''}
+                  </span>
+                </div>
+                ${
+                  rows.length
+                    ? `<div class="grid grid-cols-2 ${compactPreview ? 'gap-2' : 'gap-3'} overflow-hidden">
+                        ${rows
+                          .map((r) => {
+                            const deltaColor =
+                              r.delta === null || r.delta === 0
+                                ? mutedClass
+                                : r.delta < 0
+                                ? 'text-emerald-400'
+                                : 'text-amber-400';
+                            return `
+                              <div class="${subtleBg} rounded-xl ${compactPreview ? 'p-2' : 'p-3.5'}">
+                                <p class="${mutedClass} ${compactPreview ? 'text-[9px]' : 'text-xs'} truncate">${esc(r.label)}</p>
+                                <div class="flex items-baseline justify-between gap-2 mt-1">
+                                  <span class="font-mono tabular-nums font-bold ${compactPreview ? 'text-sm' : 'text-2xl'}">${r.latestVal} <span class="${compactPreview ? 'text-[9px]' : 'text-xs'} font-normal ${mutedClass}">${esc(r.unit)}</span></span>
+                                  ${
+                                    r.delta !== null
+                                      ? `<span class="font-mono tabular-nums font-bold ${compactPreview ? 'text-[10px]' : 'text-sm'} ${deltaColor}">${r.delta > 0 ? '+' : ''}${r.delta}</span>`
+                                      : ''
+                                  }
+                                </div>
+                              </div>`;
+                          })
+                          .join('')}
+                      </div>`
+                    : `<div class="flex-1 flex items-center justify-center ${mutedClass} text-sm">Chưa có dữ liệu số đo hình thể.</div>`
+                }
+              </div>
+            </div>`;
+        } else if (p.slide === 'progress') {
+          const pr = p.progress || {};
+          const fb = pr.fb || {};
+          const rd = pr.readiness || {};
+          const prs = pr.prs || [];
+          bodyHtml = `
+            <div class="flex-1 min-h-0 flex flex-col ${compactPreview ? 'gap-3' : 'gap-6'}">
+              <div class="grid grid-cols-3 ${compactPreview ? 'gap-3' : 'gap-5'}">
+                <div class="${cardClass} rounded-2xl ${compactPreview ? 'p-3.5' : 'p-6'}">
+                  <p class="${mutedClass} ${compactPreview ? 'text-[10px]' : 'text-xs'} font-semibold">LƯỢNG MỠ ĐÃ ĐỐT QUY ĐỔI</p>
+                  <p class="font-mono tabular-nums font-extrabold ${compactPreview ? 'text-xl mt-1' : 'text-4xl lg:text-5xl mt-2'}" style="color:${esc(accent)}">${formatFatAmount(fb.lifetimeFatGrams || 0)}</p>
+                  <p class="${mutedClass} ${compactPreview ? 'text-[10px] mt-1' : 'text-sm mt-2'}">${(fb.lifetimeKcal || 0).toLocaleString('vi-VN')} kcal · ≈ ${fb.butterPacks || 0} hộp bơ 200g</p>
+                  <div class="${compactPreview ? 'mt-2 h-1.5' : 'mt-3 h-2.5'} rounded-full ${isDark ? 'bg-zinc-800' : 'bg-zinc-200'} overflow-hidden">
+                    <div class="h-full rounded-full" style="width:${fb.goalPct || 0}%; background:${esc(accent)}"></div>
+                  </div>
+                </div>
+                <div class="${cardClass} rounded-2xl ${compactPreview ? 'p-3.5' : 'p-6'}">
+                  <p class="${mutedClass} ${compactPreview ? 'text-[10px]' : 'text-xs'} font-semibold">KỶ LỤC SỨC MẠNH 1RM (TOP PR)</p>
+                  <p class="font-mono tabular-nums font-extrabold text-amber-400 ${compactPreview ? 'text-xl mt-1' : 'text-4xl lg:text-5xl mt-2'}">${prs[0] ? `${prs[0].bestE1rm} kg` : '--'}</p>
+                  <p class="${mutedClass} ${compactPreview ? 'text-[10px] mt-1' : 'text-sm mt-2'} truncate">${esc(prs[0] ? prs[0].exerciseName : 'Chưa có mốc 1RM')}</p>
+                </div>
+                <div class="${cardClass} rounded-2xl ${compactPreview ? 'p-3.5' : 'p-6'}">
+                  <p class="${mutedClass} ${compactPreview ? 'text-[10px]' : 'text-xs'} font-semibold">PHỤC HỒI &amp; TUÂN THỦ</p>
+                  <p class="font-mono tabular-nums font-extrabold ${compactPreview ? 'text-xl mt-1' : 'text-4xl lg:text-5xl mt-2'}">${rd.score ?? '--'}%</p>
+                  <p class="${mutedClass} ${compactPreview ? 'text-[10px] mt-1' : 'text-sm mt-2'}">HRV ${rd.hrv} ms · Ngủ ${rd.sleepHours}h · Tuân thủ ${pr.habits?.weeklyPct || 0}%</p>
+                </div>
+              </div>
+
+              <div class="flex-1 min-h-0 grid grid-cols-12 ${compactPreview ? 'gap-3' : 'gap-5'}">
+                <div class="col-span-6 ${cardClass} rounded-2xl ${compactPreview ? 'p-3.5' : 'p-6'} flex flex-col">
+                  <h3 class="font-display font-bold ${compactPreview ? 'text-xs mb-2' : 'text-xl mb-4'}">Bảng Kỷ lục Sức mạnh 1RM</h3>
+                  <div class="space-y-2">
+                    ${
+                      prs.length
+                        ? prs
+                            .map(
+                              (item) => `
+                              <div class="flex items-center justify-between ${subtleBg} rounded-xl ${compactPreview ? 'px-2.5 py-1.5 text-[10px]' : 'px-4 py-3 text-base'}">
+                                <span class="font-semibold truncate">${esc(item.exerciseName)}</span>
+                                <span class="font-mono tabular-nums font-bold shrink-0" style="color:${esc(accent)}">${item.bestE1rm} kg</span>
+                              </div>`
+                            )
+                            .join('')
+                        : `<p class="${mutedClass} text-sm">Chưa có bản ghi 1RM.</p>`
+                    }
+                  </div>
+                </div>
+                <div class="col-span-6 ${cardClass} rounded-2xl ${compactPreview ? 'p-3.5' : 'p-6'} flex flex-col justify-between">
+                  <div>
+                    <p class="${compactPreview ? 'text-[9px]' : 'text-xs'} font-semibold" style="color:${esc(accent)}">NHẬN XÉT TỪ HUẤN LUYỆN VIÊN</p>
+                    <p class="${compactPreview ? 'text-[11px] mt-1.5 line-clamp-3' : 'text-xl mt-3 leading-relaxed'}">
+                      ${esc(
+                        p.client?.reportNote ||
+                          `Tiến độ tập luyện của ${p.client?.name || 'học viên'} đang rất ổn định theo lộ trình NASM OPT Giai đoạn ${p.client?.phaseId || 1}. Tiếp tục duy trì kỷ luật!`
+                      )}
+                    </p>
+                  </div>
+                  ${
+                    p.client?.nextWeekFocus
+                      ? `<div class="${subtleBg} rounded-xl ${compactPreview ? 'p-2.5 mt-2' : 'p-4 mt-4'}">
+                          <p class="${compactPreview ? 'text-[9px]' : 'text-xs'} font-semibold text-amber-400">TRỌNG TÂM TUẦN TỚI</p>
+                          <p class="${compactPreview ? 'text-[10px] mt-0.5' : 'text-base mt-1'}">${esc(p.client.nextWeekFocus)}</p>
+                        </div>`
+                      : ''
+                  }
+                </div>
+              </div>
+            </div>`;
+        } else {
+          // Màn hình Chào mừng & Đồng hồ Phòng tập (Welcome)
+          bodyHtml = `
+            <div class="flex-1 flex flex-col items-center justify-center text-center ${compactPreview ? 'gap-2 px-4' : 'gap-6 px-12'}">
+              <div class="${compactPreview ? 'w-12 h-12 rounded-xl' : 'w-24 h-24 rounded-3xl'} border ${isDark ? 'border-zinc-700 bg-zinc-900' : 'border-zinc-200 bg-white'} flex items-center justify-center overflow-hidden">
+                ${
+                  p.brand?.logoDataUrl
+                    ? `<img src="${p.brand.logoDataUrl}" alt="Logo" class="w-full h-full object-contain p-2" />`
+                    : `<span class="font-display font-extrabold ${compactPreview ? 'text-xl' : 'text-4xl'}" style="color:${esc(accent)}">KN</span>`
+                }
+              </div>
+              <div class="tv-live-clock font-mono tabular-nums font-extrabold tracking-tight ${compactPreview ? 'text-4xl' : 'text-8xl lg:text-9xl'}" style="color:${esc(accent)}">
+                ${formatClockNow()}
+              </div>
+              <h1 class="font-display font-extrabold tracking-tight ${compactPreview ? 'text-lg' : 'text-4xl lg:text-6xl'}" style="text-wrap:balance;">
+                ${esc(p.welcomeMessage || `Chào mừng ${p.client?.name || 'Học viên'} đến buổi tập hôm nay`)}
+              </h1>
+              <p class="${mutedClass} ${compactPreview ? 'text-xs' : 'text-xl lg:text-2xl'} max-w-3xl">
+                ${esc(p.workout?.sessionName || '')}${p.workout?.focus ? ` · ${esc(p.workout.focus)}` : ''}
+              </p>
+            </div>`;
+        }
+
+        return `
+          <div class="w-full h-full ${bgClass} flex flex-col ${padClass}">
+            ${headerBrand}
+            ${bodyHtml}
+          </div>`;
+      }
+
+      function renderTvReceiverOverlay() {
+        const overlay = document.getElementById('tv-receiver-overlay');
+        if (!overlay || !tvReceiverState.active) return;
+
+        const p = tvReceiverState.payload;
+        let innerHtml = '';
+
+        if (!p) {
+          innerHtml = `
+            <div class="w-full h-full bg-zinc-950 text-zinc-50 flex flex-col items-center justify-center p-10 text-center gap-6">
+              <div class="w-20 h-20 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center">
+                <i data-lucide="tv" class="w-10 h-10 text-emerald-500"></i>
+              </div>
+              <div class="tv-live-clock font-mono tabular-nums text-5xl lg:text-6xl font-bold text-zinc-200">${formatClockNow()}</div>
+              <div class="space-y-2 max-w-2xl">
+                <p class="text-sm font-semibold text-emerald-400">CHẾ ĐỘ MÀN HÌNH TIVI ĐÃ SẴN SÀNG</p>
+                <h1 class="font-display text-3xl lg:text-5xl font-extrabold tracking-tight">Mã Tivi: <span class="font-mono text-emerald-400">${esc(tvReceiverState.roomCode)}</span></h1>
+                <p class="text-base lg:text-lg text-zinc-400 pt-2">
+                  Hãy bấm nút <strong class="text-zinc-100">Phát lên Tivi ngay</strong> trên điện thoại hoặc laptop của HLV để hiển thị bài tập, đồng hồ đếm ngược hoặc ảnh Before &amp; After lên màn hình này.
+                </p>
+              </div>
+            </div>`;
+        } else {
+          innerHtml = buildTvScreenMarkup(p, false);
+        }
+
+        const hudHtml = `
+          <div
+            id="tv-floating-hud"
+            class="fixed bottom-5 right-5 z-[110] flex items-center gap-2 p-2 rounded-2xl bg-zinc-900/90 border border-zinc-700/80 backdrop-blur-md text-zinc-100 shadow-2xl transition-opacity duration-300 ${
+              tvReceiverState.hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }"
+          >
+            <span class="px-2.5 text-xs font-mono text-zinc-400">
+              ${tvReceiverState.mode === 'remote' ? `Mã ${esc(tvReceiverState.roomCode)}` : 'Trình chiếu cục bộ'}
+            </span>
+            ${
+              p
+                ? `<button type="button" onclick="stepLocalTvSlide(-1)" class="h-9 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1" title="Slide trước">
+                    <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                  </button>
+                  <button type="button" onclick="stepLocalTvSlide(1)" class="h-9 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1" title="Slide tiếp theo">
+                    <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                  </button>`
+                : ''
+            }
+            <button type="button" onclick="toggleTvSound()" class="h-9 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1.5" title="Bật/tắt âm thanh hết giờ nghỉ">
+              <i data-lucide="${tvReceiverState.soundEnabled ? 'volume-2' : 'volume-x'}" class="w-4 h-4"></i>
+            </button>
+            <button type="button" onclick="toggleTvNativeFullscreen()" class="h-9 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1.5" title="Toàn màn hình (F)">
+              <i data-lucide="maximize-2" class="w-4 h-4"></i>
+              <span class="hidden sm:inline">Toàn màn hình</span>
+            </button>
+            <button type="button" onclick="exitTvReceiverMode()" class="h-9 px-3.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="x" class="w-4 h-4"></i>
+              <span>Thoát Tivi</span>
+            </button>
+          </div>`;
+
+        overlay.innerHTML = innerHtml + hudHtml;
+        lucide.createIcons();
+      }
+
+      function renderTvCastView(client) {
+        const cfg = ensureTvConfig();
+        const activeScreen = getActiveTvScreen();
+        const statusInfo = tvCastState.liveStatusMap[activeScreen.code] || { receiverCount: 0, updatedAt: 0 };
+        const session =
+          client.program.sessions.find((s) => s.id === client.currentWorkoutDraft?.sessionId) ||
+          client.program.sessions[0] ||
+          null;
+        const previewPayload = buildTvBroadcastPayload(client);
+        const joinUrl = getTvJoinUrl(activeScreen.code);
+
+        return `
+          <div class="space-y-6 view-enter">
+            <!-- Header -->
+            <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+              <div>
+                <p class="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  Điều khiển Nhiều Tivi Không dây qua Wi-Fi · Không cần dây HDMI hay AirPlay
+                </p>
+                <h1 class="text-2xl sm:text-3xl font-bold tracking-tight mt-1">
+                  Chế độ Trình chiếu Tivi (TV Display)
+                </h1>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onclick="openTvReceiverJoinModal()"
+                  class="h-10 px-3.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <i data-lucide="monitor-play" class="w-4 h-4"></i>
+                  <span>Nhận hình (Dùng trên Tivi)</span>
+                </button>
+                <button
+                  type="button"
+                  onclick="launchLocalTvFullscreen()"
+                  class="h-10 px-3.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <i data-lucide="maximize-2" class="w-4 h-4"></i>
+                  <span>Toàn màn hình 16:9 ngay</span>
+                </button>
+                <button
+                  type="button"
+                  onclick="pushToActiveTv(true)"
+                  class="h-10 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-zinc-950 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <i data-lucide="cast" class="w-4 h-4"></i>
+                  <span>Phát lên ${esc(activeScreen.name.split('—')[0].trim())} ngay</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+              <!-- Cột trái: Quản lý nhiều Tivi & Mã kết nối không dây -->
+              <div class="xl:col-span-5 space-y-5">
+                <!-- Danh sách Tivi trong phòng tập -->
+                <section class="p-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-4">
+                  <div class="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 class="text-base font-bold">Danh sách Tivi Phòng tập (${cfg.screens.length})</h2>
+                      <p class="text-xs text-zinc-500 mt-0.5">Mỗi Tivi dùng 1 mã riêng để phát nội dung độc lập</p>
+                    </div>
+                    <button
+                      type="button"
+                      onclick="openAddTvScreenModal()"
+                      class="h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                      <span>Thêm Tivi</span>
+                    </button>
+                  </div>
+
+                  <div class="space-y-2.5">
+                    ${cfg.screens
+                      .map((scr) => {
+                        const isActive = scr.id === activeScreen.id;
+                        const st = tvCastState.liveStatusMap[scr.code] || { receiverCount: 0 };
+                        return `
+                          <div class="p-3.5 rounded-xl border transition-colors ${
+                            isActive
+                              ? 'border-emerald-500 bg-emerald-500/10'
+                              : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 hover:border-zinc-300 dark:hover:border-zinc-700'
+                          }">
+                            <div class="flex items-center justify-between gap-3">
+                              <button type="button" onclick="selectTvScreen('${scr.id}')" class="flex-1 text-left min-w-0">
+                                <p class="text-sm font-bold truncate">${esc(scr.name)}</p>
+                                <p class="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums mt-0.5">
+                                  Mã: <strong class="text-zinc-900 dark:text-zinc-100">${esc(scr.code)}</strong> ·
+                                  <span class="${st.receiverCount > 0 ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : ''}">
+                                    ${st.receiverCount > 0 ? `${st.receiverCount} Tivi đang kết nối` : 'Chờ Tivi mở mã'}
+                                  </span>
+                                </p>
+                              </button>
+                              ${
+                                cfg.screens.length > 1
+                                  ? `<button type="button" onclick="deleteTvScreen('${scr.id}')" class="w-8 h-8 rounded-lg hover:bg-red-500/10 text-zinc-400 hover:text-red-500 flex items-center justify-center shrink-0" title="Xóa Tivi">
+                                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                    </button>`
+                                  : ''
+                              }
+                            </div>
+                          </div>`;
+                      })
+                      .join('')}
+                  </div>
+                </section>
+
+                <!-- Hướng dẫn ghép nối không dây trên Smart TV -->
+                <section class="p-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-4">
+                  <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-base font-bold">Ghép nối Không dây tới Smart TV</h2>
+                    <span class="text-xs font-mono ${statusInfo.receiverCount > 0 ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-zinc-500'}">
+                      ${statusInfo.receiverCount > 0 ? `Đang phát (${statusInfo.receiverCount} Tivi)` : 'Chưa có Tivi nhận'}
+                    </span>
+                  </div>
+
+                  <div class="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-center space-y-2">
+                    <p class="text-xs text-zinc-500">Mã kết nối cho <strong>${esc(activeScreen.name)}</strong></p>
+                    <p class="font-mono tabular-nums text-4xl font-extrabold tracking-widest text-emerald-600 dark:text-emerald-400">
+                      ${esc(activeScreen.code)}
+                    </p>
+                    <div class="pt-2 flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onclick="copyTvJoinLink('${esc(activeScreen.code)}')"
+                        class="h-9 px-3 rounded-lg bg-zinc-200/80 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                        <span>Chép link mở nhanh trên Tivi</span>
+                      </button>
+                      <button
+                        type="button"
+                        onclick="pollTvScreensStatus()"
+                        class="h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>Kiểm tra kết nối</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <ol class="text-xs text-zinc-600 dark:text-zinc-400 space-y-2 list-decimal pl-4 leading-relaxed">
+                    <li>Mở trình duyệt web có sẵn trên <strong>Smart TV</strong> (Samsung, LG, Sony, Android TV) và truy cập đúng địa chỉ app (hoặc dán link <span class="font-mono text-zinc-900 dark:text-zinc-200 break-all">${esc(joinUrl)}</span>).</li>
+                    <li>Bấm nút <strong>Chiếu Tivi → Nhận hình (Dùng trên Tivi)</strong> rồi nhập mã <strong class="font-mono text-zinc-900 dark:text-zinc-100">${esc(activeScreen.code)}</strong> (hoặc mở thẳng link kèm <span class="font-mono">?tv=${esc(activeScreen.code)}</span>).</li>
+                    <li>Từ điện thoại/laptop của bạn, bấm <strong>Phát lên Tivi ngay</strong> — hình ảnh, bài tập và đồng hồ nghỉ sẽ đồng bộ tức thì không cần dây!</li>
+                  </ol>
+                </section>
+              </div>
+
+              <!-- Cột phải: Bộ điều khiển Remote + Xem trước 16:9 -->
+              <div class="xl:col-span-7 space-y-5">
+                <!-- Bộ điều khiển nội dung phát lên Tivi -->
+                <section class="p-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-5">
+                  <div>
+                    <h2 class="text-base font-bold">Điều khiển Nội dung trên Tivi · Học viên: ${esc(client.name)}</h2>
+                    <p class="text-xs text-zinc-500 mt-0.5">Chọn cảnh trình chiếu và bấm điều khiển trực tiếp từ điện thoại hoặc laptop</p>
+                  </div>
+
+                  <!-- 4 Chế độ Slide -->
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    ${TV_SLIDE_MODES.map((m) => {
+                      const active = tvCastState.slide === m.id;
+                      return `
+                        <button
+                          type="button"
+                          onclick="setTvSlideMode('${m.id}')"
+                          class="p-3 rounded-xl border text-left transition-colors ${
+                            active
+                              ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 hover:border-zinc-300 dark:hover:border-zinc-700'
+                          }"
+                        >
+                          <i data-lucide="${m.icon}" class="w-4 h-4 mb-1.5"></i>
+                          <p class="text-xs font-bold leading-snug">${esc(m.label)}</p>
+                        </button>`;
+                    }).join('')}
+                  </div>
+
+                  <!-- Điều khiển chuyên biệt theo từng cảnh -->
+                  ${
+                    tvCastState.slide === 'workout'
+                      ? `<div class="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-4">
+                          <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-bold">Chọn bài tập đang chiếu (${esc(session ? session.name : 'Chưa có buổi')})</span>
+                            <div class="flex items-center gap-1.5">
+                              <button type="button" onclick="stepTvExercise(-1)" class="h-8 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-xs font-semibold">Bài trước</button>
+                              <button type="button" onclick="stepTvExercise(1)" class="h-8 px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-xs font-semibold">Bài tiếp</button>
+                            </div>
+                          </div>
+                          ${
+                            session?.items?.length
+                              ? `<div class="flex flex-wrap gap-1.5">
+                                  ${session.items
+                                    .map((it, idx) => {
+                                      const ex = getExerciseById(it.exerciseId);
+                                      const isSel = idx === tvCastState.exerciseIdx;
+                                      return `<button type="button" onclick="setTvExerciseIndex(${idx})" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                        isSel
+                                          ? 'bg-emerald-500 text-zinc-950'
+                                          : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/50'
+                                      }">${idx + 1}. ${esc(ex ? ex.name : 'Bài tập')}</button>`;
+                                    })
+                                    .join('')}
+                                </div>`
+                              : `<p class="text-xs text-zinc-500">Chưa có bài tập trong buổi hôm nay. Hãy tạo giáo án ở mục Lập trình NASM OPT.</p>`
+                          }
+                          <div class="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
+                            <p class="text-xs font-bold">Điều khiển Đồng hồ Đếm ngược trên Tivi</p>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                              ${[30, 45, 60, 90, 120]
+                                .map(
+                                  (sec) => `<button type="button" onclick="startTvQuickTimer(${sec})" class="h-8 px-3 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:border-emerald-500 text-xs font-mono font-semibold">${sec >= 60 ? `${sec / 60}p` : `${sec}s`}</button>`
+                                )
+                                .join('')}
+                              <button type="button" onclick="toggleRestTimerPause()" class="h-8 px-3 rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-semibold">
+                                ${restTimerState.running ? 'Tạm dừng' : 'Tiếp tục'}
+                              </button>
+                              <button type="button" onclick="stopRestTimer(true)" class="h-8 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold">
+                                Dừng
+                              </button>
+                            </div>
+                          </div>
+                        </div>`
+                      : tvCastState.slide === 'beforeafter'
+                      ? `<div class="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div class="text-xs text-zinc-600 dark:text-zinc-400">
+                            <p class="font-bold text-zinc-900 dark:text-zinc-100">Đang hiển thị ảnh Before &amp; After và ${previewPayload.beforeAfter.rows.length} chỉ số vòng cơ thể theo mục tiêu</p>
+                            <p class="mt-0.5">Bạn có thể tải ảnh mới hoặc đổi bộ chỉ số vòng đo tại mục Đánh giá OHSA hoặc Báo cáo PDF &amp; Zalo.</p>
+                          </div>
+                          <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" onclick="setView('assessment')" class="h-8 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold whitespace-nowrap">Ảnh &amp; Số đo</button>
+                            <button type="button" onclick="setView('reports')" class="h-8 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold whitespace-nowrap">Chọn chỉ số</button>
+                          </div>
+                        </div>`
+                      : tvCastState.slide === 'welcome'
+                      ? `<div class="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                          <label class="text-xs font-bold block">Lời chào tùy chỉnh hiển thị trên Tivi</label>
+                          <input
+                            type="text"
+                            value="${esc(cfg.welcomeMessage || '')}"
+                            oninput="updateTvConfigOption('welcomeMessage', this.value)"
+                            placeholder="VD: Chào mừng ${esc(client.name)} đến buổi tập hôm nay!"
+                            class="w-full h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs"
+                          />
+                        </div>`
+                      : ''
+                  }
+
+                  <!-- Tùy chọn hiển thị & Tự động đồng bộ -->
+                  <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-200 dark:border-zinc-800 text-xs">
+                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" ${cfg.autoSync ? 'checked' : ''} onchange="updateTvConfigOption('autoSync', this.checked)" class="w-4 h-4 accent-emerald-500 rounded" />
+                      <span class="font-medium">Tự động cập nhật Tivi khi đổi bài / bấm đồng hồ nghỉ</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" ${cfg.slideshow ? 'checked' : ''} onchange="updateTvConfigOption('slideshow', this.checked)" class="w-4 h-4 accent-emerald-500 rounded" />
+                      <span class="font-medium">Tự chuyển slide (${cfg.slideshowSec || 15}s)</span>
+                    </label>
+                    <div class="inline-flex rounded-lg border border-zinc-200 dark:border-zinc-700 p-0.5">
+                      <button type="button" onclick="updateTvConfigOption('tvTheme', 'dark')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold ${cfg.tvTheme !== 'light' ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950' : 'text-zinc-500'}">Tivi Tối</button>
+                      <button type="button" onclick="updateTvConfigOption('tvTheme', 'light')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold ${cfg.tvTheme === 'light' ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950' : 'text-zinc-500'}">Tivi Sáng</button>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- Khung xem trước trực tiếp 16:9 -->
+                <section class="p-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 class="text-base font-bold">Xem trước Khung hình Tivi 16:9</h2>
+                      <p class="text-xs text-zinc-500 mt-0.5">Mô phỏng chính xác bố cục ngang 16:9 hiển thị trên màn hình lớn</p>
+                    </div>
+                    <button
+                      type="button"
+                      onclick="launchLocalTvFullscreen()"
+                      class="h-8 px-3 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-bold whitespace-nowrap"
+                    >
+                      Phóng to 100%
+                    </button>
+                  </div>
+                  <div class="w-full aspect-video rounded-xl overflow-hidden border border-zinc-300 dark:border-zinc-800 shadow-lg">
+                    ${buildTvScreenMarkup(previewPayload, true)}
+                  </div>
+                </section>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      // Phím tắt điều khiển nhanh khi đang mở màn hình Tivi 16:9
+      document.addEventListener('keydown', (e) => {
+        if (!tvReceiverState.active) return;
+        if (e.key === 'Escape') {
+          exitTvReceiverMode();
+        } else if (e.key === 'ArrowRight') {
+          stepLocalTvSlide(1);
+        } else if (e.key === 'ArrowLeft') {
+          stepLocalTvSlide(-1);
+        } else if (e.key === 'f' || e.key === 'F') {
+          toggleTvNativeFullscreen();
+        }
+      });
+
       // 16. RENDER CHÍNH & KHỞI CHẠY ỨNG DỤNG
       function renderMainViewport() {
         const client = getActiveClient();
@@ -13262,6 +14916,9 @@
           case 'reports':
             html = renderReportsView(client);
             break;
+          case 'tv':
+            html = renderTvCastView(client);
+            break;
           case 'storage':
             html = renderStorageView();
             break;
@@ -13289,6 +14946,11 @@
         if (appState.activeView === 'reports') {
           renderBrandedReportCanvas();
         }
+        if (appState.activeView === 'tv') {
+          startTvStatusPolling();
+        } else {
+          stopTvStatusPolling();
+        }
       }
 
       function renderApp() {
@@ -13303,6 +14965,16 @@
         updatePWAInstallButton();
         renderApp();
         hydrateFromIndexedDB();
+
+        // Tự động mở chế độ Màn hình Tivi nếu URL có ?tv=MÃ_PHÒNG
+        try {
+          const tvParam = new URLSearchParams(window.location.search).get('tv');
+          if (tvParam && tvParam.trim().length >= 2) {
+            enterTvReceiverMode(tvParam.trim().toUpperCase(), 'remote', false);
+          }
+        } catch {
+          // Bỏ qua
+        }
       });
     </script>
   </body>
